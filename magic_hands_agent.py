@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Magic Hands agent for Mac, Linux and Windows.
+
+Pairs this computer with a Magic Hands account, then polls for commands and
+runs them. Supports only: screenshot, click, type, key, sleep, open_url.
+It never runs shell commands and never reads or changes files.
+
+  magic_hands_agent.py --claim PAIRING_CODE   pair once (saves device.json next to this file)
+  magic_hands_agent.py                        run
+"""
+import base64, io, json, os, platform, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, webbrowser
+
+API = os.environ.get("MH_AGENT_API", "https://apkfpnjonodbssujjtdn.supabase.co/functions/v1/magic-hands-agent")
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOKEN_FILE = os.path.join(HERE, "device.json")
+SHOT_W = 1600  # screenshots are scaled to this width; click x/y are in screenshot pixels
+VERSION = "0.2.0"
+OS = platform.system()  # "Linux", "Darwin", "Windows"
+
+
+# ---------------------------------------------------------------- server calls
+def call(op, token=None, **body):
+    body["op"] = op
+    req = urllib.request.Request(API, data=json.dumps(body).encode(), method="POST",
+                                 headers={"content-type": "application/json", "user-agent": "MagicHandsAgent/" + VERSION})
+    if token:
+        req.add_header("authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            return json.loads(r.read().decode() or "{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read().decode())
+        except Exception:
+            return {"error": "http_%d" % e.code}
+
+
+# ---------------------------------------------------------------- key names
+COMMON_KEYS = {
+    "enter": "enter", "return": "enter", "esc": "esc", "escape": "esc", "tab": "tab",
+    "backspace": "backspace", "delete": "delete", "del": "delete", "space": "space",
+    "up": "up", "down": "down", "left": "left", "right": "right", "home": "home", "end": "end",
+    "pageup": "pageup", "page_up": "pageup", "pagedown": "pagedown", "page_down": "pagedown",
+    "ctrl": "ctrl", "control": "ctrl", "alt": "alt", "option": "alt", "shift": "shift",
+    "win": "super", "windows": "super", "super": "super", "cmd": "super", "command": "super", "meta": "super",
+    "insert": "insert", "printscreen": "printscreen", "capslock": "capslock",
+}
+
+
+def split_keys(k):
+    parts = [p.strip().lower() for p in str(k).replace(" ", "").split("+") if p.strip()]
+    out = []
+    for p in parts:
+        if p in COMMON_KEYS:
+            out.append(COMMON_KEYS[p])
+        elif len(p) > 1 and p[0] == "f" and p[1:].isdigit():
+            out.append(p)
+        else:
+            out.append(p)
+    return out
+
+
+# ---------------------------------------------------------------- Linux (X11) backend
+class LinuxBackend:
+    XKEYS = {"enter": "Return", "esc": "Escape", "tab": "Tab", "backspace": "BackSpace", "delete": "Delete",
+             "space": "space", "up": "Up", "down": "Down", "left": "Left", "right": "Right", "home": "Home",
+             "end": "End", "pageup": "Prior", "pagedown": "Next", "ctrl": "ctrl", "alt": "alt", "shift": "shift",
+             "super": "super", "insert": "Insert", "printscreen": "Print", "capslock": "Caps_Lock"}
+
+    def __init__(self):
+        self.env = dict(os.environ)
+        self.env.setdefault("DISPLAY", ":0")
+        for tool in ("xdotool", "ffmpeg"):
+            if not shutil.which(tool):
+                raise SystemExit("Magic Hands needs %s. Install it with your package manager, e.g. sudo apt install %s" % (tool, tool))
+
+    def size(self):
+        out = subprocess.run(["xdotool", "getdisplaygeometry"], capture_output=True, text=True, env=self.env).stdout.split()
+        return int(out[0]), int(out[1])
+
+    def screenshot_jpeg(self):
+        w, h = self.size()
+        sh = int(round(h * SHOT_W / float(w)))
+        fd, path = tempfile.mkstemp(suffix=".jpg")
+        os.close(fd)
+        try:
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-video_size", "%dx%d" % (w, h),
+                            "-i", self.env["DISPLAY"], "-frames:v", "1", "-vf", "scale=%d:%d" % (SHOT_W, sh), "-q:v", "6", path],
+                           check=True, env=self.env, timeout=20)
+            with open(path, "rb") as f:
+                return f.read(), SHOT_W, sh
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+    def _xdo(self, *args):
+        subprocess.run(["xdotool", *args], check=True, env=self.env, timeout=60)
+
+    def click(self, x, y, button="left", double=False):
+        w, _ = self.size()
+        s = w / float(SHOT_W)
+        btn = {"left": "1", "middle": "2", "right": "3"}.get(button, "1")
+        self._xdo("mousemove", str(int(round(x * s))), str(int(round(y * s))), "click", "--repeat", "2" if double else "1", btn)
+
+    def type(self, text):
+        self._xdo("type", "--delay", "12", "--", text)
+
+    def key(self, keys):
+        names = []
+        for k in keys:
+            if k in self.XKEYS:
+                names.append(self.XKEYS[k])
+            elif len(k) > 1 and k[0] == "f" and k[1:].isdigit():
+                names.append("F" + k[1:])
+            else:
+                names.append(k)
+        self._xdo("key", "--clearmodifiers", "+".join(names))
+
+    def open_url(self, url):
+        subprocess.Popen(["xdg-open", url], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+# ---------------------------------------------------------------- Mac / Windows backend
+class PyAutoGuiBackend:
+    def __init__(self):
+        try:
+            import pyautogui  # noqa
+            from PIL import Image  # noqa
+        except ImportError:
+            raise SystemExit("Magic Hands needs pyautogui and pillow: python3 -m pip install pyautogui pillow")
+        import pyautogui
+        pyautogui.FAILSAFE = False
+        pyautogui.PAUSE = 0.05
+        self.g = pyautogui
+        if OS == "Windows":
+            try:
+                import ctypes
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)
+            except Exception:
+                pass
+
+    def size(self):
+        w, h = self.g.size()  # logical points on Mac, pixels on Windows
+        return int(w), int(h)
+
+    def screenshot_jpeg(self):
+        img = self.g.screenshot().convert("RGB")
+        sh = int(round(img.height * SHOT_W / float(img.width)))
+        img = img.resize((SHOT_W, sh))
+        buf = io.BytesIO()
+        img.save(buf, "JPEG", quality=70)
+        return buf.getvalue(), SHOT_W, sh
+
+    def click(self, x, y, button="left", double=False):
+        w, _ = self.size()
+        s = w / float(SHOT_W)
+        self.g.click(int(round(x * s)), int(round(y * s)), clicks=2 if double else 1, interval=0.08,
+                     button=button if button in ("left", "right", "middle") else "left")
+
+    def _paste(self, text):
+        if OS == "Darwin":
+            subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
+            self.g.hotkey("command", "v")
+        else:
+            subprocess.run(["clip"], input=text.encode("utf-16"), check=True)
+            self.g.hotkey("ctrl", "v")
+
+    def type(self, text):
+        if all(32 <= ord(c) < 127 or c in "\n\t" for c in text):
+            self.g.write(text, interval=0.01)
+        else:
+            self._paste(text)
+
+    def key(self, keys):
+        mapped = []
+        for k in keys:
+            if k == "super":
+                mapped.append("command" if OS == "Darwin" else "win")
+            elif k == "alt" and OS == "Darwin":
+                mapped.append("option")
+            else:
+                mapped.append(k)
+        if len(mapped) == 1:
+            self.g.press(mapped[0])
+        else:
+            self.g.hotkey(*mapped)
+
+    def open_url(self, url):
+        webbrowser.open(url)
+
+
+def make_backend():
+    if OS == "Linux":
+        if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" and not os.environ.get("DISPLAY"):
+            raise SystemExit("Magic Hands on Linux needs an X11 session. Choose an Xorg session at the login screen.")
+        return LinuxBackend()
+    return PyAutoGuiBackend()
+
+
+# ---------------------------------------------------------------- command runner
+def run_actions(backend, actions):
+    steps, shots = [], []
+    for i, a in enumerate(actions):
+        t = a.get("type")
+        if t == "screenshot":
+            data, w, h = backend.screenshot_jpeg()
+            shots.append("data:image/jpeg;base64," + base64.b64encode(data).decode())
+            steps.append({"index": i, "type": t, "ok": True, "width": w, "height": h})
+        elif t == "click":
+            backend.click(float(a["x"]), float(a["y"]), str(a.get("button", "left")).lower(),
+                          bool(a.get("double")) or a.get("clicks") == 2)
+            steps.append({"index": i, "type": t, "ok": True})
+        elif t == "type":
+            backend.type(str(a.get("text", "")))
+            steps.append({"index": i, "type": t, "ok": True})
+        elif t == "key":
+            backend.key(split_keys(a.get("key", "")))
+            steps.append({"index": i, "type": t, "ok": True, "key": a.get("key")})
+        elif t == "sleep":
+            time.sleep(max(0.0, min(30.0, float(a.get("seconds", 1)))))
+            steps.append({"index": i, "type": t, "ok": True})
+        elif t == "open_url":
+            url = str(a.get("url", ""))
+            if not (url.startswith("http://") or url.startswith("https://")):
+                raise ValueError("open_url only accepts http or https links")
+            backend.open_url(url)
+            time.sleep(2)
+            steps.append({"index": i, "type": t, "ok": True})
+        else:
+            raise ValueError("unsupported action: %s" % t)
+        time.sleep(0.15)
+    out = {"actions_completed": len(steps), "steps": steps, "os": OS,
+           "coordinates": "click x/y use the pixel space of the screenshots (%d px wide)" % SHOT_W}
+    if shots:
+        out["screenshots"] = shots
+    return out
+
+
+def capabilities():
+    return {"agent": "magic-hands-" + VERSION, "os": OS.lower(),
+            "actions": ["screenshot", "click", "type", "key", "sleep", "open_url"]}
+
+
+def claim(code):
+    r = call("claim", pairing_code=code.strip(), capabilities=capabilities())
+    if not r.get("ok"):
+        print("Pairing failed:", r.get("error"), "- ask your assistant for a fresh code and try again.")
+        sys.exit(1)
+    fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"device_id": r["device_id"], "device_token": r["device_token"], "name": r.get("name")}, f)
+    print("Paired as", r.get("name"))
+
+
+def loop(backend):
+    with open(TOKEN_FILE) as f:
+        tok = json.load(f)["device_token"]
+    call("heartbeat", tok, capabilities=capabilities())
+    idle = 0
+    while True:
+        r = call("poll", tok)
+        if r.get("error") == "unauthorized_device":
+            print("This computer was removed from Magic Hands. Stopping.")
+            return
+        cmd = r.get("command")
+        if not cmd:
+            idle += 1
+            time.sleep(1.0 if idle < 30 else 2.0)
+            continue
+        idle = 0
+        try:
+            res = run_actions(backend, (cmd.get("arguments") or {}).get("actions") or [])
+            call("complete", tok, command_id=cmd["id"], ok=True, result=res)
+        except Exception as e:
+            call("complete", tok, command_id=cmd["id"], ok=False, error=str(e)[:500])
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--claim":
+        claim(sys.argv[2])
+        return
+    if not os.path.exists(TOKEN_FILE):
+        raise SystemExit("Not paired yet. Run: magic_hands_agent.py --claim YOUR_CODE")
+    backend = make_backend()
+    while True:
+        try:
+            loop(backend)
+            return
+        except Exception as e:
+            print("agent error, retrying:", e)
+            time.sleep(5)
+
+
+if __name__ == "__main__":
+    main()
