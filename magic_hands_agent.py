@@ -10,7 +10,7 @@ It never runs shell commands and never reads or changes files.
 """
 import base64, io, json, os, platform, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, webbrowser
 
-API = os.environ.get("MH_AGENT_API", "https://apkfpnjonodbssujjtdn.supabase.co/functions/v1/magic-hands-agent")
+API = os.environ.get("MH_AGENT_API", "https://magic-hands.sparks-prime-jk.workers.dev/agent")
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(HERE, "device.json")
 SHOT_W = 1600  # screenshots are scaled to this width; click x/y are in screenshot pixels
@@ -26,7 +26,7 @@ def call(op, token=None, **body):
     if token:
         req.add_header("authorization", "Bearer " + token)
     try:
-        with urllib.request.urlopen(req, timeout=40) as r:
+        with urllib.request.urlopen(req, timeout=100) as r:
             return json.loads(r.read().decode() or "{}")
     except urllib.error.HTTPError as e:
         try:
@@ -441,7 +441,7 @@ def loop(backend):
         if time.time() - last_beat > 120:
             call("heartbeat", tok, capabilities=capabilities())
             last_beat = time.time()
-        r = call("poll", tok)
+        r = call("poll", tok, wait=85)
         if r.get("error") == "unauthorized_device":
             print("This computer was removed from Magic Hands. Stopping.", flush=True)
             time.sleep(120)  # the background service restarts the app; wait so a removed computer doesn't keep calling the server
