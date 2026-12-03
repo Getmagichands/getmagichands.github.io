@@ -89,8 +89,12 @@ EOF
   launchctl unload "$PLIST" >/dev/null 2>&1 || true
   launchctl load "$PLIST"
   echo ""
-  echo "Done. One more step so Magic Hands can see and click:"
-  echo "System Settings > Privacy & Security > Screen Recording, and also Accessibility: turn on Python."
+  echo "Done. Last step, about 20 seconds:"
+  echo "Your Mac will pop up two Allow requests for Magic Hands (it shows up as Python)."
+  echo "On each one, click Open System Settings and switch Python ON:"
+  echo "  1. Screen Recording   (lets your AI see the screen)"
+  echo "  2. Accessibility      (lets your AI click and type)"
+  echo "No popup? Open System Settings > Privacy & Security, find both lists and turn on Python."
   echo "If Python is not listed, click + and add: $DIR/venv/bin/python"
   open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" >/dev/null 2>&1 || true
 
