@@ -56,6 +56,8 @@ EOF
 
 elif [ "$OS" = "Darwin" ]; then
   DIR="$HOME/Library/Application Support/MagicHands"
+  APP_URL="${MH_APP_URL:-https://apkfpnjonodbssujjtdn.supabase.co/storage/v1/object/public/magic-hands-downloads/mac/app/bfcd61a26f74.zip}"
+  APP_SHA="${MH_APP_SHA:-bfcd61a26f743886586c810b09eb10774f36f6960ea64474f280cb5c10a4fc45}"
   if ! command -v python3 >/dev/null 2>&1; then
     echo "Magic Hands needs Python 3. Run: xcode-select --install   then run this same command again."
     exit 1
@@ -64,39 +66,61 @@ elif [ "$OS" = "Darwin" ]; then
   python3 -m venv "$DIR/venv"
   "$DIR/venv/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
   "$DIR/venv/bin/python" -m pip install --quiet pyautogui pillow
-  curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"
+  if [ -n "${MH_AGENT_SRC:-}" ]; then
+    cp "$MH_AGENT_SRC" "$DIR/magic_hands_agent.py"
+  else
+    curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"
+  fi
   "$DIR/venv/bin/python" "$DIR/magic_hands_agent.py" --claim "$CODE"
+
+  # The small Magic Hands app makes the Mac's privacy lists say "Magic Hands" instead of "Python".
+  APP="$DIR/Magic Hands.app"
+  RUN=("$DIR/venv/bin/python" "$DIR/magic_hands_agent.py")
+  NAME="Python"
+  if curl -fsSL "$APP_URL" -o "$DIR/app.zip" 2>/dev/null && [ "$(shasum -a 256 "$DIR/app.zip" | cut -d' ' -f1)" = "$APP_SHA" ]; then
+    rm -rf "$APP"
+    if ditto -x -k "$DIR/app.zip" "$DIR" && codesign --verify "$APP" >/dev/null 2>&1; then
+      RUN=("$APP/Contents/MacOS/MagicHands")
+      NAME="Magic Hands"
+    fi
+  fi
+  rm -f "$DIR/app.zip"
+
   PLIST="$HOME/Library/LaunchAgents/com.magichands.agent.plist"
   mkdir -p "$HOME/Library/LaunchAgents"
-  cat > "$PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.magichands.agent</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>$DIR/venv/bin/python</string>
-    <string>$DIR/magic_hands_agent.py</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$DIR/agent.log</string>
-  <key>StandardErrorPath</key><string>$DIR/agent.log</string>
-</dict>
-</plist>
-EOF
-  launchctl unload "$PLIST" >/dev/null 2>&1 || true
-  launchctl load "$PLIST"
+  write_plist() {
+    {
+      echo '<?xml version="1.0" encoding="UTF-8"?>'
+      echo '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">'
+      echo '<plist version="1.0">'
+      echo '<dict>'
+      echo '  <key>Label</key><string>com.magichands.agent</string>'
+      echo '  <key>ProgramArguments</key>'
+      echo '  <array>'
+      for a in "$@"; do echo "    <string>$a</string>"; done
+      echo '  </array>'
+      echo '  <key>RunAtLoad</key><true/>'
+      echo '  <key>KeepAlive</key><true/>'
+      echo "  <key>StandardOutPath</key><string>$DIR/agent.log</string>"
+      echo "  <key>StandardErrorPath</key><string>$DIR/agent.log</string>"
+      echo '</dict>'
+      echo '</plist>'
+    } > "$PLIST"
+    launchctl unload "$PLIST" >/dev/null 2>&1 || true
+    launchctl load "$PLIST"
+  }
+  write_plist "${RUN[@]}"
+  if [ "$NAME" = "Magic Hands" ]; then
+    sleep 5
+    if ! pgrep -f "$DIR/magic_hands_agent.py" >/dev/null 2>&1; then
+      # The app could not start on this Mac: run Magic Hands directly instead.
+      NAME="Python"
+      write_plist "$DIR/venv/bin/python" "$DIR/magic_hands_agent.py"
+    fi
+  fi
   echo ""
-  echo "Done. Last step, about 20 seconds:"
-  echo "Your Mac will pop up two Allow requests for Magic Hands (it shows up as Python)."
-  echo "On each one, click Open System Settings and switch Python ON:"
-  echo "  1. Screen Recording   (lets your AI see the screen)"
-  echo "  2. Accessibility      (lets your AI click and type)"
-  echo "No popup? Open System Settings > Privacy & Security, find both lists and turn on Python."
-  echo "If Python is not listed, click + and add: $DIR/venv/bin/python"
-  open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" >/dev/null 2>&1 || true
+  echo "Done! A Magic Hands window is popping up now."
+  echo "Click Open Settings and turn on the switch next to $NAME. Two quick clicks and you're set."
 
 else
   echo "This script is for Mac and Linux. On Windows, ask your assistant for the Windows installer link."
