@@ -8,13 +8,13 @@ It never runs shell commands and never reads or changes files.
   magic_hands_agent.py --claim PAIRING_CODE   pair once (saves device.json next to this file)
   magic_hands_agent.py                        run
 """
-import base64, io, json, os, platform, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request, webbrowser
+import base64, io, json, os, platform, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, webbrowser
 
 API = os.environ.get("MH_AGENT_API", "https://apkfpnjonodbssujjtdn.supabase.co/functions/v1/magic-hands-agent")
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(HERE, "device.json")
 SHOT_W = 1600  # screenshots are scaled to this width; click x/y are in screenshot pixels
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 OS = platform.system()  # "Linux", "Darwin", "Windows"
 
 
@@ -287,11 +287,136 @@ def mac_permissions(prompt=False):
     return out
 
 
+# ---------------------------------------------------------------- Mac permission guide
+MAC_PANES = {"accessibility": "Privacy_Accessibility", "screen_recording": "Privacy_ScreenCapture"}
+MAC_WHY = {"accessibility": "click and type for you", "screen_recording": "see your screen"}
+_guide_lock = threading.Lock()
+_guide_last = [0.0]
+
+
+def mac_perm(kind, ask=False):
+    """One Mac privacy permission for this app. ask=True also makes macOS list the app and show its popup."""
+    import ctypes, ctypes.util
+    if kind == "screen_recording":
+        cg = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreGraphics") or "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool
+        ok = bool(cg.CGPreflightScreenCaptureAccess())
+        if not ok and ask:
+            cg.CGRequestScreenCaptureAccess.restype = ctypes.c_bool
+            cg.CGRequestScreenCaptureAccess()
+        return ok
+    ax = ctypes.cdll.LoadLibrary(ctypes.util.find_library("ApplicationServices") or "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+    ax.AXIsProcessTrusted.restype = ctypes.c_bool
+    ok = bool(ax.AXIsProcessTrusted())
+    if not ok and ask:
+        cf = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation") or "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        key = ctypes.c_void_p.in_dll(ax, "kAXTrustedCheckOptionPrompt")
+        true = ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")
+        cf.CFDictionaryCreate.restype = ctypes.c_void_p
+        cf.CFDictionaryCreate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+                                          ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+        keys = (ctypes.c_void_p * 1)(key.value)
+        vals = (ctypes.c_void_p * 1)(true.value)
+        kcb = ctypes.c_char.in_dll(cf, "kCFTypeDictionaryKeyCallBacks")
+        vcb = ctypes.c_char.in_dll(cf, "kCFTypeDictionaryValueCallBacks")
+        opts = cf.CFDictionaryCreate(None, keys, vals, 1, ctypes.addressof(kcb), ctypes.addressof(vcb))
+        ax.AXIsProcessTrustedWithOptions.restype = ctypes.c_bool
+        ax.AXIsProcessTrustedWithOptions.argtypes = [ctypes.c_void_p]
+        ax.AXIsProcessTrustedWithOptions(opts)
+    return ok
+
+
+def mac_perm_now(kind, ask=False):
+    """Checks in a fresh process: macOS only tells an already-running process about a new permission after a restart."""
+    args = [sys.executable, os.path.abspath(__file__), "--perm", kind] + (["ask"] if ask else [])
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=30).stdout.strip().endswith("1")
+    except Exception:
+        return False
+
+
+def _mac_dialog(text, button, wait=900):
+    """A plain dialog in front of everything. True when the button was clicked."""
+    def q(s):
+        return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+    icon = " with icon note"
+    app = os.environ.get("MH_APP", "")
+    icns = os.path.join(os.path.dirname(os.path.dirname(app)), "Resources", "AppIcon.icns") if app else ""
+    if icns and os.path.exists(icns):
+        icon = " with icon (POSIX file %s)" % q(icns)
+    script = "display dialog %s with title \"Magic Hands\" buttons {%s} default button 1%s giving up after %d" % (q(text), q(button), icon, wait)
+    try:
+        out = subprocess.run(["osascript", "-e", "activate", "-e", script], capture_output=True, text=True, timeout=wait + 30).stdout
+    except Exception:
+        return False
+    return "gave up:true" not in out and button in out
+
+
+_SETTINGS_APPS = ("System Settings", "System Preferences")
+
+
+def _settings_open(wait):
+    end = time.time() + wait
+    while time.time() < end:
+        for name in _SETTINGS_APPS:
+            if subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0:
+                return True
+        time.sleep(0.5)
+    return False
+
+
+def _close_settings():
+    for name in _SETTINGS_APPS:
+        subprocess.run(["pkill", "-x", name], capture_output=True)
+
+
+def mac_guide(force=False):
+    """Walks the person through the Mac privacy switches, one at a time, then says All set."""
+    if OS != "Darwin" or not _guide_lock.acquire(blocking=False):
+        return
+    try:
+        if not force and time.time() - _guide_last[0] < 600:
+            return
+        _guide_last[0] = time.time()
+        need = [k for k in MAC_PANES if not mac_perm_now(k)]
+        if not need:
+            return
+        for i, kind in enumerate(need, 1):
+            step = ("Step %d of %d" % (i, len(need))) if len(need) > 1 else "One last step"
+            lead = "Magic Hands is installed. Two quick clicks and your AI can use this Mac.\n\n" if i == 1 and len(need) > 1 else ("Step 1 done.\n\n" if i > 1 else "")
+            text = "%s%s: let your AI %s.\n\nClick Open Settings, then turn ON the switch next to Magic Hands." % (lead, step, MAC_WHY[kind])
+            _close_settings()
+            if not _mac_dialog(text, "Open Settings"):
+                return
+            # macOS adds Magic Hands to the list and shows its own popup whose button opens the exact page.
+            mac_perm_now(kind, ask=True)
+            if not _settings_open(6):
+                subprocess.run(["open", "x-apple.systempreferences:com.apple.preference.security?" + MAC_PANES[kind]],
+                               capture_output=True, timeout=20)
+            end = time.time() + 900
+            while time.time() < end and not mac_perm_now(kind):
+                time.sleep(1.5)
+            if not mac_perm_now(kind):
+                return
+            print("permission on:", kind, flush=True)
+            time.sleep(1.5)
+            _close_settings()  # so the next step starts clean and our message is easy to see
+        _mac_dialog("All set! Your AI can now use this Mac.\n\nGo back to ChatGPT or Claude and say: take a screenshot of my Mac.", "Done", wait=120)
+    finally:
+        _guide_lock.release()
+
+
+def start_mac_guide(force=False):
+    if OS == "Darwin":
+        threading.Thread(target=mac_guide, args=(force,), daemon=True).start()
+
+
 def capabilities():
     caps = {"agent": "magic-hands-" + VERSION, "os": OS.lower(),
             "actions": ["screenshot", "click", "type", "key", "sleep", "open_url"]}
     if OS == "Darwin":
-        caps["mac_permissions"] = mac_permissions()
+        caps["mac_permissions"] = {k: mac_perm_now(k) for k in MAC_PANES}
+        caps["mac_app"] = bool(os.environ.get("MH_APP"))
     return caps
 
 
@@ -309,8 +434,7 @@ def claim(code):
 def loop(backend):
     with open(TOKEN_FILE) as f:
         tok = json.load(f)["device_token"]
-    if OS == "Darwin":
-        mac_permissions(prompt=True)  # macOS shows its Allow popups the first time
+    start_mac_guide(force=True)  # Mac: step-by-step help with the two privacy switches, if needed
     call("heartbeat", tok, capabilities=capabilities())
     idle, last_beat = 0, time.time()
     while True:
@@ -319,7 +443,8 @@ def loop(backend):
             last_beat = time.time()
         r = call("poll", tok)
         if r.get("error") == "unauthorized_device":
-            print("This computer was removed from Magic Hands. Stopping.")
+            print("This computer was removed from Magic Hands. Stopping.", flush=True)
+            time.sleep(120)  # the background service restarts the app; wait so a removed computer doesn't keep calling the server
             return
         cmd = r.get("command")
         if not cmd:
@@ -332,13 +457,27 @@ def loop(backend):
             call("complete", tok, command_id=cmd["id"], ok=True, result=res)
         except Exception as e:
             call("complete", tok, command_id=cmd["id"], ok=False, error=str(e)[:500])
-            if OS == "Darwin" and mac_permissions() and not mac_permissions().get("screen_recording"):
-                # macOS only applies a newly granted Screen Recording permission after the app restarts;
-                # exit so the background service starts a fresh copy that can see the screen.
-                sys.exit(3)
+            if OS == "Darwin":
+                if all(mac_perm_now(k) for k in MAC_PANES):
+                    mine = mac_permissions() or {}
+                    if mine.get("screen_recording") is False or mine.get("accessibility") is False:
+                        # Switched on after this copy started: macOS applies it only after a restart,
+                        # so exit and let the background service start a fresh copy.
+                        sys.exit(3)
+                else:
+                    start_mac_guide()
 
 
 def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--perm" and sys.argv[2] in ("accessibility", "screen_recording"):
+        try:
+            print(1 if mac_perm(sys.argv[2], ask=len(sys.argv) > 3) else 0)
+        except Exception:
+            print(0)
+        return
+    if len(sys.argv) == 2 and sys.argv[1] == "--guide":
+        mac_guide(force=True)
+        return
     if len(sys.argv) == 2 and sys.argv[1] == "--permissions":
         print(json.dumps(mac_permissions(prompt=True)))
         return
