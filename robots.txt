@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://getmagichands.github.io/sitemap.xml
