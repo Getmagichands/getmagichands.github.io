@@ -14,7 +14,7 @@ API = os.environ.get("MH_AGENT_API", "https://apkfpnjonodbssujjtdn.supabase.co/f
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(HERE, "device.json")
 SHOT_W = 1600  # screenshots are scaled to this width; click x/y are in screenshot pixels
-VERSION = "0.2.1"
+VERSION = "0.2.2"
 OS = platform.system()  # "Linux", "Darwin", "Windows"
 
 
@@ -244,9 +244,55 @@ def run_actions(backend, actions):
     return out
 
 
+# ---------------------------------------------------------------- Mac privacy permissions
+def mac_permissions(prompt=False):
+    """Screen Recording and Accessibility status on a Mac. With prompt=True, macOS shows its own
+    Allow popups and adds this app to both lists, so the user only has to switch it on."""
+    if OS != "Darwin":
+        return None
+    import ctypes, ctypes.util
+    out = {}
+    try:
+        cg = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreGraphics") or "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        cg.CGPreflightScreenCaptureAccess.restype = ctypes.c_bool
+        ok = bool(cg.CGPreflightScreenCaptureAccess())
+        if not ok and prompt:
+            cg.CGRequestScreenCaptureAccess.restype = ctypes.c_bool
+            cg.CGRequestScreenCaptureAccess()
+        out["screen_recording"] = ok
+    except Exception:
+        out["screen_recording"] = "unknown"
+    try:
+        ax = ctypes.cdll.LoadLibrary(ctypes.util.find_library("ApplicationServices") or "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        ax.AXIsProcessTrusted.restype = ctypes.c_bool
+        ok = bool(ax.AXIsProcessTrusted())
+        if not ok and prompt:
+            cf = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation") or "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+            key = ctypes.c_void_p.in_dll(ax, "kAXTrustedCheckOptionPrompt")
+            true = ctypes.c_void_p.in_dll(cf, "kCFBooleanTrue")
+            cf.CFDictionaryCreate.restype = ctypes.c_void_p
+            cf.CFDictionaryCreate.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+                                              ctypes.c_long, ctypes.c_void_p, ctypes.c_void_p]
+            keys = (ctypes.c_void_p * 1)(key.value)
+            vals = (ctypes.c_void_p * 1)(true.value)
+            kcb = ctypes.c_char.in_dll(cf, "kCFTypeDictionaryKeyCallBacks")
+            vcb = ctypes.c_char.in_dll(cf, "kCFTypeDictionaryValueCallBacks")
+            opts = cf.CFDictionaryCreate(None, keys, vals, 1, ctypes.addressof(kcb), ctypes.addressof(vcb))
+            ax.AXIsProcessTrustedWithOptions.restype = ctypes.c_bool
+            ax.AXIsProcessTrustedWithOptions.argtypes = [ctypes.c_void_p]
+            ax.AXIsProcessTrustedWithOptions(opts)
+        out["accessibility"] = ok
+    except Exception:
+        out["accessibility"] = "unknown"
+    return out
+
+
 def capabilities():
-    return {"agent": "magic-hands-" + VERSION, "os": OS.lower(),
+    caps = {"agent": "magic-hands-" + VERSION, "os": OS.lower(),
             "actions": ["screenshot", "click", "type", "key", "sleep", "open_url"]}
+    if OS == "Darwin":
+        caps["mac_permissions"] = mac_permissions()
+    return caps
 
 
 def claim(code):
@@ -263,9 +309,14 @@ def claim(code):
 def loop(backend):
     with open(TOKEN_FILE) as f:
         tok = json.load(f)["device_token"]
+    if OS == "Darwin":
+        mac_permissions(prompt=True)  # macOS shows its Allow popups the first time
     call("heartbeat", tok, capabilities=capabilities())
-    idle = 0
+    idle, last_beat = 0, time.time()
     while True:
+        if time.time() - last_beat > 120:
+            call("heartbeat", tok, capabilities=capabilities())
+            last_beat = time.time()
         r = call("poll", tok)
         if r.get("error") == "unauthorized_device":
             print("This computer was removed from Magic Hands. Stopping.")
@@ -281,9 +332,16 @@ def loop(backend):
             call("complete", tok, command_id=cmd["id"], ok=True, result=res)
         except Exception as e:
             call("complete", tok, command_id=cmd["id"], ok=False, error=str(e)[:500])
+            if OS == "Darwin" and mac_permissions() and not mac_permissions().get("screen_recording"):
+                # macOS only applies a newly granted Screen Recording permission after the app restarts;
+                # exit so the background service starts a fresh copy that can see the screen.
+                sys.exit(3)
 
 
 def main():
+    if len(sys.argv) == 2 and sys.argv[1] == "--permissions":
+        print(json.dumps(mac_permissions(prompt=True)))
+        return
     if len(sys.argv) == 3 and sys.argv[1] == "--claim":
         claim(sys.argv[2])
         return
