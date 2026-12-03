@@ -14,7 +14,7 @@ API = os.environ.get("MH_AGENT_API", "https://apkfpnjonodbssujjtdn.supabase.co/f
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOKEN_FILE = os.path.join(HERE, "device.json")
 SHOT_W = 1600  # screenshots are scaled to this width; click x/y are in screenshot pixels
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 OS = platform.system()  # "Linux", "Darwin", "Windows"
 
 
@@ -65,7 +65,7 @@ class LinuxBackend:
     XKEYS = {"enter": "Return", "esc": "Escape", "tab": "Tab", "backspace": "BackSpace", "delete": "Delete",
              "space": "space", "up": "Up", "down": "Down", "left": "Left", "right": "Right", "home": "Home",
              "end": "End", "pageup": "Prior", "pagedown": "Next", "ctrl": "ctrl", "alt": "alt", "shift": "shift",
-             "super": "super", "insert": "Insert", "printscreen": "Print", "capslock": "Caps_Lock"}
+             "super": "super", "win": "super", "windows": "super", "meta": "super", "cmd": "super", "command": "super", "option": "alt", "insert": "Insert", "printscreen": "Print", "capslock": "Caps_Lock"}
 
     def __init__(self):
         self.env = dict(os.environ)
@@ -105,7 +105,13 @@ class LinuxBackend:
         self._xdo("mousemove", str(int(round(x * s))), str(int(round(y * s))), "click", "--repeat", "2" if double else "1", btn)
 
     def type(self, text):
-        self._xdo("type", "--delay", "12", "--", text)
+        # Type line by line and press Return between lines, so line breaks survive in every app.
+        parts = str(text).replace("\r\n", "\n").split("\n")
+        for i, part in enumerate(parts):
+            if part:
+                self._xdo("type", "--delay", "12", "--", part)
+            if i < len(parts) - 1:
+                self._xdo("key", "Return")
 
     def key(self, keys):
         names = []
