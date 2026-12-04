@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Getmagichands/magic-hands",
+  "title": "Magic Hands",
+  "description": "Let your AI see your screen, click, type and run commands on your own Windows, Mac or Linux PC.",
+  "version": "0.7.0",
+  "websiteUrl": "https://getmagichands.github.io/?utm_source=mcp-registry",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://magic-hands-public-mcp.vercel.app/mcp"
+    }
+  ]
+}
