@@ -1,0 +1,34 @@
+name: Build Mac app
+
+on:
+  push:
+    branches: [main]
+    paths: ["macapp/**", ".github/workflows/macapp.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Pillow for the icon
+        run: python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
+      - name: Build, sign (ad hoc) and zip
+        run: bash macapp/build.sh
+      - name: Publish zip and point install.sh at it
+        run: |
+          mkdir -p mac
+          cp "macapp/build/MagicHands-mac.zip" mac/MagicHands-mac.zip
+          SHA=$(shasum -a 256 mac/MagicHands-mac.zip | cut -d' ' -f1)
+          echo "sha256: $SHA"
+          sed -i '' -E "s#APP_URL=\"\\$\\{MH_APP_URL:-[^}]*\\}\"#APP_URL=\"\${MH_APP_URL:-https://getmagichands.github.io/mac/MagicHands-mac.zip}\"#" install.sh
+          sed -i '' -E "s#APP_SHA=\"\\$\\{MH_APP_SHA:-[0-9a-f]*\\}\"#APP_SHA=\"\${MH_APP_SHA:-$SHA}\"#" install.sh
+          grep -n "APP_URL=\|APP_SHA=" install.sh
+          git config user.name "magic-hands-bot"
+          git config user.email "magic-hands-bot@users.noreply.github.com"
+          git add mac/MagicHands-mac.zip install.sh
+          git commit -m "Mac app build $SHA" || echo "nothing to commit"
+          git push
