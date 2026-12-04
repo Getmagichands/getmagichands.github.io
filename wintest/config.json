@@ -1,1 +1,1 @@
-{"mode": "update", "exe_url": "https://magic-hands.sparks-prime-jk.workers.dev/MagicHands-0.4.0.exe", "sha256": "f193f215425f5739f617ff1f7b420d0d438aeaef112ea6e580096b31d104d142", "expect_version": "0.5.0", "agent_api": "https://magic-hands.sparks-prime-jk.workers.dev/agent"}
+{"mode": "fresh", "exe_url": "https://magic-hands.sparks-prime-jk.workers.dev/MagicHands-0.5.1.exe", "sha256": "35e201f20b446d2b7cb0cdba09c3db02a0fa67256016d13c2d7255abce9e1654", "expect_version": "0.5.1", "agent_api": "https://magic-hands.sparks-prime-jk.workers.dev/agent"}
