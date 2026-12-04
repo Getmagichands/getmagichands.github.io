@@ -4,6 +4,7 @@
 set -euo pipefail
 
 BASE="https://getmagichands.github.io"
+AGENT_URL="https://magic-hands-public-mcp.vercel.app/agent.py"
 CODE="${1:-}"
 if [ -z "$CODE" ]; then
   read -r -p "Paste your Magic Hands pairing code: " CODE < /dev/tty
@@ -30,7 +31,7 @@ if [ "$OS" = "Linux" ]; then
     echo "Heads up: Magic Hands on Linux needs an X11 (Xorg) session. On Wayland, pick an Xorg session at the login screen."
   fi
   mkdir -p "$DIR"
-  curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"
+  { curl -fsSL "$AGENT_URL" -o "$DIR/magic_hands_agent.py" || curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"; }
   python3 "$DIR/magic_hands_agent.py" --claim "$CODE"
   UNIT_DIR="$HOME/.config/systemd/user"
   mkdir -p "$UNIT_DIR"
@@ -57,7 +58,7 @@ EOF
 elif [ "$OS" = "Darwin" ]; then
   DIR="$HOME/Library/Application Support/MagicHands"
   APP_URL="${MH_APP_URL:-https://getmagichands.github.io/mac/MagicHands-mac.zip}"
-  APP_SHA="${MH_APP_SHA:-adf7e7ebbc5682ee12c17f4858894cb6e93e942eb357605cb1d991ceaf1bf5e3}"
+  APP_SHA="${MH_APP_SHA:-d9f9fcbe79a5fbb3c14ed926a4f6f34f01c01782fbe525adea03643e018c9ea0}"
   if ! command -v python3 >/dev/null 2>&1; then
     echo "Magic Hands needs Python 3. Run: xcode-select --install   then run this same command again."
     exit 1
@@ -69,7 +70,7 @@ elif [ "$OS" = "Darwin" ]; then
   if [ -n "${MH_AGENT_SRC:-}" ]; then
     cp "$MH_AGENT_SRC" "$DIR/magic_hands_agent.py"
   else
-    curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"
+    { curl -fsSL "$AGENT_URL" -o "$DIR/magic_hands_agent.py" || curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"; }
   fi
   "$DIR/venv/bin/python" "$DIR/magic_hands_agent.py" --claim "$CODE"
 
