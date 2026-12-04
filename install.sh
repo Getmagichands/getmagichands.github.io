@@ -56,8 +56,8 @@ EOF
 
 elif [ "$OS" = "Darwin" ]; then
   DIR="$HOME/Library/Application Support/MagicHands"
-  APP_URL="${MH_APP_URL:-https://apkfpnjonodbssujjtdn.supabase.co/storage/v1/object/public/magic-hands-downloads/mac/app/bfcd61a26f74.zip}"
-  APP_SHA="${MH_APP_SHA:-bfcd61a26f743886586c810b09eb10774f36f6960ea64474f280cb5c10a4fc45}"
+  APP_URL="${MH_APP_URL:-https://getmagichands.github.io/mac/MagicHands-mac.zip}"
+  APP_SHA="${MH_APP_SHA:-d9f9fcbe79a5fbb3c14ed926a4f6f34f01c01782fbe525adea03643e018c9ea0}"
   if ! command -v python3 >/dev/null 2>&1; then
     echo "Magic Hands needs Python 3. Run: xcode-select --install   then run this same command again."
     exit 1
