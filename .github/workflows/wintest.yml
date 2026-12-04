@@ -1,0 +1,22 @@
+name: Windows app test
+on:
+  workflow_dispatch:
+  push:
+    paths: ["wintest/**"]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the app and check it
+        shell: pwsh
+        run: |
+          $c = Get-Content -Raw wintest/config.json | ConvertFrom-Json
+          Invoke-WebRequest -Uri $c.exe_url -OutFile "$env:RUNNER_TEMP\app.exe" -UserAgent "MagicHandsCI/1.0"
+          $h = (Get-FileHash "$env:RUNNER_TEMP\app.exe" -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $c.sha256) { throw "checksum mismatch: $h" }
+          Write-Output "app ok $h"
+      - name: Run the real test
+        shell: pwsh
+        run: python wintest/run_test.py
