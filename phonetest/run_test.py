@@ -311,6 +311,18 @@ if left:
 r, sc, _ = act([{"type": "read_screen"}])
 check("after 100 free phone actions, it stops politely", sc.get("status") == "free_phone_actions_used", json.dumps(sc)[:200])
 
+# 8) switch off -> opening the app jumps straight to the Magic Hands switch page
+adb("shell", "settings", "put", "secure", "enabled_accessibility_services", "null")
+time.sleep(3)
+adb("shell", "am", "start", "-n", PKG + "/.MainActivity")
+time.sleep(5)
+acts = adb("shell", "dumpsys", "activity", "activities", timeout=30)
+top = next((l.strip() for l in acts.splitlines() if "topResumedActivity" in l or "mResumedActivity" in l), "")
+check("switch off: opening the app goes straight to the switch page", "settings" in top.lower(), top[:200])
+dump = adb("exec-out", "uiautomator", "dump", "/dev/tty", timeout=30)
+info("switch page shows Magic Hands", "Magic Hands" in dump)
+adb("shell", "settings", "put", "secure", "enabled_accessibility_services", PKG + "/" + PKG + ".PhoneAccessibilityService")
+
 mcp("revoke_device", {"device_id": dev_id})
 print("\n---- app log ----\n" + adb("logcat", "-d", "-s", "MagicHands:*", "AndroidRuntime:E", timeout=30)[-4000:], flush=True)
 print("\n==== RESULTS (Android %d) ====\n" % API_LEVEL + "\n".join(results), flush=True)
