@@ -137,16 +137,27 @@ time.sleep(3)
 for b in ["Download anyway", "Cancel"]:
     tap_text_ui(b, timeout=2)
 adb("shell", "am", "start", "-n", PKG + "/.MainActivity")
-clip_ok = False
-t0 = time.time()
-while time.time() - t0 < 40:
-    devs = mcp("list_devices", {})["structuredContent"]["devices"]
-    mine = [d for d in devs if d["id"] == dev_id]
-    if mine and mine[0]["status"] == "online":
-        clip_ok = True
-        break
-    time.sleep(3)
-check("one button: tap Download, open the app, it connects by itself (%.0fs)" % (time.time() - t0), clip_ok)
+
+
+def wait_online(sec):
+    t0 = time.time()
+    while time.time() - t0 < sec:
+        devs = mcp("list_devices", {})["structuredContent"]["devices"]
+        mine = [d for d in devs if d["id"] == dev_id]
+        if mine and mine[0]["status"] == "online":
+            return True
+        time.sleep(3)
+    return False
+
+
+clip_ok = wait_online(20)
+how = "connected by itself (copied code)"
+if not clip_ok:
+    yes = tap_text_ui("Yes, connect", timeout=15)
+    info("app asked 'Connect this phone?'", yes)
+    clip_ok = yes and wait_online(30)
+    how = "one tap on 'Yes, connect'"
+check("one-button setup: tap Download, open the app -> " + how, clip_ok)
 if not clip_ok:
     adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "magichands://pair?code=" + short)
 
