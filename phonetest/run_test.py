@@ -151,7 +151,7 @@ else:
 
 r, sc, dt = act([{"type": "back"}, {"type": "read_screen"}])
 back_txt = screen_text(sc)
-lines = [l for l in back_txt.splitlines() if re.match(r"\[\d+,\d+\] ", l)]
+lines = [l for l in back_txt.split("-- status bar")[0].splitlines() if re.match(r"\[\d+,(\d{3,})\] ", l)]
 check("back button (%.1fs)" % dt, sc.get("status") == "done", (sc.get("error_text") or "")[:200])
 
 # tap by position, using a spot read from the screen
@@ -211,33 +211,42 @@ r, sc, dt = act([{"type": "read_screen"}])
 check("job after idle (%.1fs)" % dt, sc.get("status") == "done", (sc.get("error_text") or "")[:200])
 
 # 6) the red Stop button cancels the job and turns Magic Hands off
-r, sc, _ = act([{"type": "sleep", "seconds": 6}, {"type": "read_screen"}], wait=0)
+def bubble_frame():
+    w = adb("shell", "dumpsys", "window", "windows", timeout=30)
+    for block in w.split("Window #"):
+        if PKG in block and ("ACCESSIBILITY_OVERLAY" in block or "ty=2032" in block or "ty=ACCESSIBILITY_OVERLAY" in block):
+            m = re.search(r"mFrame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block) or re.search(r"frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", block)
+            if m:
+                return [int(g) for g in m.groups()]
+    return None
+
+r, sc, _ = act([{"type": "sleep", "seconds": 8}, {"type": "read_screen"}], wait=0)
 cmd = sc.get("command_id")
-time.sleep(2.5)
-dump = adb("exec-out", "uiautomator", "dump", "/dev/tty", timeout=30)
-m = re.search(r'text="Stop"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump)
-if m:
-    x, y = (int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2
-    adb("shell", "input", "tap", str(x), str(y))
-    time.sleep(7)
+time.sleep(3)
+fr = bubble_frame()
+check("'Magic Hands is working' bubble shows while a job runs", fr is not None, fr)
+if fr:
+    adb("shell", "input", "tap", str(fr[2] - 50), str((fr[1] + fr[3]) // 2))  # the red Stop is at the right end
+    time.sleep(8)
     st = mcp("command_status", {"command_id": cmd})["structuredContent"]
-    check("Stop button cancels the job", st.get("status") == "error" and "stop" in str(st.get("error_text", "")).lower(), st.get("error_text"))
-    notes = adb("shell", "dumpsys", "notification", "--noredact")
+    check("Stop button cancels the job", st.get("status") == "error" and "stop" in str(st.get("error_text", "")).lower(), st.get("error_text") or st.get("status"))
+    notes = adb("shell", "dumpsys", "notification", "--noredact", timeout=30)
     check("Magic Hands shows it is off after Stop", "Magic Hands is off" in notes)
-    # turn it back on from the app's switch the way a person would: open the app and flip it
+    time.sleep(2)
+    r, sc, dt = act([{"type": "read_screen"}], wait=6)
+    check("while off, the AI is told right away (%.1fs)" % dt, sc.get("status") == "phone_turned_off", sc.get("status"))
+    # turn it back on from the app's switch the way a person would
     adb("shell", "am", "start", "-n", PKG + "/.MainActivity")
     time.sleep(3)
     dump = adb("exec-out", "uiautomator", "dump", "/dev/tty", timeout=30)
     m2 = re.search(r'text="Magic Hands is OFF"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', dump)
     if m2:
         adb("shell", "input", "tap", str((int(m2.group(1)) + int(m2.group(3))) // 2), str((int(m2.group(2)) + int(m2.group(4))) // 2))
-        time.sleep(8)
-        r, sc, dt = act([{"type": "read_screen"}])
-        check("turned back on from the app switch (%.1fs)" % dt, sc.get("status") == "done", (sc.get("error_text") or "")[:200])
+        time.sleep(6)
+        r, sc, dt = act([{"type": "home"}, {"type": "read_screen"}])
+        check("works again after turning back on (%.1fs)" % dt, sc.get("status") == "done", (sc.get("error_text") or "")[:200])
     else:
         check("found the on/off switch in the app", False, dump[-400:])
-else:
-    info("Stop bubble not visible to the test tool (overlay)", dump[-300:])
 
 # 7) free monthly phone actions run out cleanly
 used = mcp("usage_status", {})["structuredContent"]
