@@ -43,23 +43,24 @@ p{color:var(--mute);margin:6px 0}
 
 <div id="steps">
   <div class="card">
-    <div class="step"><span class="num">1</span>Download the app</div>
-    <p>A small, free app (under 1 MB).</p>
-    <a id="dl" class="btn" href="https://magic-hands.sparks-prime-jk.workers.dev/MagicHandsPhone.apk" download="MagicHands.apk">Download Magic Hands</a>
-    <p class="small">When it finishes, tap the download to open it. If Android says installs from your browser aren't allowed, tap <b>Settings</b>, turn on <b>Allow from this source</b>, go back, then tap <b>Install</b>.</p>
+    <div class="step"><span class="num">1</span>Download and install</div>
+    <p>A small, free app (under 1 MB). Tap the button, then <b>Open</b> the download and tap <b>Install</b>.</p>
+    <a id="dl" class="btn" href="https://magic-hands.sparks-prime-jk.workers.dev/MagicHands-Phone-1.0.1.apk" download="MagicHands.apk">Download Magic Hands</a>
+    <p id="copied" class="small hide" style="color:#34d399">✓ Your code is copied. The app will connect by itself.</p>
+    <p class="small">If Chrome asks, tap <b>Download anyway</b>. If Android says installs from your browser aren't allowed, tap <b>Settings</b>, turn on <b>Allow from this source</b>, go back, then tap <b>Install</b>.</p>
   </div>
 
   <div class="card">
-    <div class="step"><span class="num">2</span>Connect it</div>
-    <p id="haveCode">Tap below and the app fills in your code by itself.</p>
+    <div class="step"><span class="num">2</span>Tap Open</div>
+    <p id="haveCode">When it finishes installing, tap <b>Open</b>. It connects by itself, then takes you to the one switch to flip.</p>
     <div id="codeBox" class="code">------</div>
-    <a id="open" class="btn" href="#">Open Magic Hands and connect</a>
+    <a id="open" class="btn alt" href="#">Didn't connect? Tap here</a>
     <p id="noCode" class="small hide">No code yet? Ask your AI: <b>"Connect my Android phone with Magic Hands."</b> It will send you a link with your code.</p>
   </div>
 
   <div class="card">
     <div class="step"><span class="num">3</span>Flip one switch</div>
-    <p>In the app, tap <b>Turn on</b>. Tap <b>Magic Hands</b> in the list (it may be under "Installed apps" or "Downloaded apps") and turn it on. That's it.</p>
+    <p>Tap <b>Magic Hands</b> in the list that opens (it may be under "Installed apps" or "Downloaded apps") and turn it on. That's it.</p>
     <p class="small">On Android 13 and newer, if it says <b>"Restricted setting"</b>: open Settings › Apps › Magic Hands, tap ⋮ in the top corner, choose <b>Allow restricted settings</b>, then try again.</p>
   </div>
 </div>
@@ -92,7 +93,7 @@ p{color:var(--mute);margin:6px 0}
     try{new QRCode(document.getElementById('qr'),{text:location.href,width:180,height:180});}catch(e){document.getElementById('qr').classList.add('hide');}
   }
   function hit(e){try{fetch('https://magic-hands-public-mcp.vercel.app/api/hit',{method:'POST',keepalive:true,body:JSON.stringify({p:'/phone',e:e,r:document.referrer,u:q.get('utm_source')})});}catch(x){}}
-  hit('view');document.getElementById('dl').addEventListener('click',function(){hit('phone_download');});open.addEventListener('click',function(){hit('phone_open_app');});
+  hit('view');document.getElementById('dl').addEventListener('click',function(){hit('phone_download');if(code.length===6){var c='Magic Hands code: '+code.slice(0,3)+'-'+code.slice(3);try{navigator.clipboard.writeText(c).then(function(){document.getElementById('copied').classList.remove('hide');},function(){});}catch(e){}}});open.addEventListener('click',function(){hit('phone_open_app');});
 })();
 </script>
 </body></html>
