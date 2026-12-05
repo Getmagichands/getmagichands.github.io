@@ -108,7 +108,47 @@ dev_id = sc["device_id"]
 link = sc.get("setup_link", "")
 check("phone setup link made", "/phone?code=" in link, link.split("?")[0])
 short = sc["setup_code"].replace("-", "")
-adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "magichands://pair?code=" + short)
+
+
+def tap_text_ui(label, timeout=20):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        d = adb("exec-out", "uiautomator", "dump", "/dev/tty", timeout=30)
+        m = re.search(r'(?:text|content-desc)="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % re.escape(label), d)
+        if m:
+            adb("shell", "input", "tap", str((int(m.group(1)) + int(m.group(3))) // 2), str((int(m.group(2)) + int(m.group(4))) // 2))
+            return True
+        time.sleep(2)
+    return False
+
+
+# The real one-button path: open the setup page in Chrome, tap Download (the page copies the code),
+# then open the app the way the installer's "Open" button does. The app should connect by itself.
+adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome")
+adb("shell", "sh", "-c", "'echo \"chrome --disable-fre --no-default-browser-check --no-first-run\" > /data/local/tmp/chrome-command-line'")
+adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", link, "com.android.chrome")
+time.sleep(8)
+for b in ["Accept & continue", "No thanks", "No Thanks", "Use without an account", "Got it"]:
+    tap_text_ui(b, timeout=2)
+time.sleep(2)
+tapped = tap_text_ui("Download Magic Hands", timeout=25)
+info("tapped Download on the phone page in Chrome", tapped)
+time.sleep(3)
+for b in ["Download anyway", "Cancel"]:
+    tap_text_ui(b, timeout=2)
+adb("shell", "am", "start", "-n", PKG + "/.MainActivity")
+clip_ok = False
+t0 = time.time()
+while time.time() - t0 < 40:
+    devs = mcp("list_devices", {})["structuredContent"]["devices"]
+    mine = [d for d in devs if d["id"] == dev_id]
+    if mine and mine[0]["status"] == "online":
+        clip_ok = True
+        break
+    time.sleep(3)
+check("one button: tap Download, open the app, it connects by itself (%.0fs)" % (time.time() - t0), clip_ok)
+if not clip_ok:
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "magichands://pair?code=" + short)
 
 online = False
 t0 = time.time()
