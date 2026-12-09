@@ -1,4 +1,4 @@
-import base64, hashlib, json, os, secrets, subprocess, sys, threading, time
+import base64, hashlib, json, os, secrets, shutil, subprocess, sys, threading, time
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -65,8 +65,13 @@ def run_installer(page):
         check("Terminal setup command returned",cmd.startswith("curl -fsSL https://getmagichands.github.io/install.sh | bash -s -- "),cmd[:100])
         env=os.environ.copy()
         if PLAT=="linux":
-            env.setdefault("DISPLAY",":0")
-            env.setdefault("XDG_SESSION_TYPE","x11")
+            if not shutil.which("Xvfb"):
+                subprocess.run(["sudo","apt-get","update","-qq"],check=True)
+                subprocess.run(["sudo","apt-get","install","-y","xvfb"],check=True)
+            subprocess.Popen(["Xvfb",":0","-screen","0","1280x720x24"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            time.sleep(2)
+            env["DISPLAY"]=":0"
+            env["XDG_SESSION_TYPE"]="x11"
         code=cmd.rsplit(" ",1)[-1]
         p=subprocess.run(["bash",str(ROOT/"install.sh"),code],text=True,capture_output=True,timeout=300,env=env)
         print("INSTALL STDOUT\n"+p.stdout[-4000:],flush=True)
@@ -91,8 +96,17 @@ def main():
         page.locator("#connect").wait_for(state="visible",timeout=30000)
         check("Ghost account created and signed in",EMAIL in page.locator("#accountLine").inner_text())
         run_installer(page)
-        page.locator("#success").wait_for(state="visible",timeout=180000)
-        check("Website observed paired device",True)
+        if PLAT=="macos":
+            deadline=time.time()+180
+            hint=""
+            while time.time()<deadline:
+                hint=page.locator("#setupStatus").inner_text()
+                if "Mac connected" in hint or "Privacy & Security" in hint: break
+                time.sleep(3)
+            check("Website stops at Mac privacy permissions instead of false-ready","Mac connected" in hint or "Privacy & Security" in hint,hint)
+        else:
+            page.locator("#success").wait_for(state="visible",timeout=180000)
+            check("Website observed paired device",True)
         access=oauth_access(EMAIL,PASSWORD)
         devs=mcp(access,"list_devices",{}).get("devices",[])
         mine=[d for d in devs if d.get("platform")==PLAT and d.get("online_now")]
@@ -101,6 +115,12 @@ def main():
         command="Write-Output "+MARKER if PLAT=="windows" else "printf '"+MARKER+"\\n'"
         result=mcp(access,"run_command",{"device_id":device["id"],"command":command})
         check("Paired VM executes a real command",MARKER in json.dumps(result),result)
+        if PLAT in ("windows","linux"):
+            gui=mcp(access,"execute_gui_actions",{"device_id":device["id"],"actions":[{"type":"screenshot"}],"task":"one-click VM GUI check"})
+            check("Screen-control screenshot action succeeds","actions_completed" in json.dumps(gui) or "screenshot" in json.dumps(gui).lower(),gui)
+        else:
+            mp=device.get("capabilities",{}).get("mac_permissions",{})
+            check("Mac agent reports the human privacy gates",mp.get("accessibility") is False and mp.get("screen_recording") is False,mp)
         try: mcp(access,"revoke_device",{"device_id":device["id"]})
         except Exception as e: print("cleanup warning",e,flush=True)
         browser.close()
