@@ -137,8 +137,10 @@ elif [ "$OS" = "Darwin" ]; then
     fi
   fi
   echo ""
-  echo "Done! A Magic Hands window is popping up now."
-  echo "Click Open Settings and turn on the switch next to $NAME. Two quick clicks and you're set."
+  echo "Done! Magic Hands is connected. Opening macOS Accessibility settings now..."
+  ACCESS_URL="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+  open "$ACCESS_URL" >/dev/null 2>&1 || open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" >/dev/null 2>&1 || true
+  echo "Turn on the switch next to $NAME. Then return to the Magic Hands setup page for Screen Recording."
 
 else
   echo "This script is for Mac and Linux. On Windows, ask your assistant for the Windows installer link."
