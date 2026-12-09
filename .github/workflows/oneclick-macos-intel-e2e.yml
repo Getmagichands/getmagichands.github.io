@@ -18,3 +18,4 @@ jobs:
       - name: Run real signup and pairing flow
         shell: bash
         run: python3 qa-oneclick/e2e.py
+# strict readiness rerun
