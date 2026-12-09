@@ -125,7 +125,7 @@ function sourceNow(){
   return a;
 }
 const acq=sourceNow();
-let platform=detect(),deviceId=null,poll=null;
+let platform=detect(),deviceId=null,poll=null,waitingPermissions=false;
 
 async function api(path,body={},auth=false){
   const headers={"content-type":"application/json"};
@@ -144,7 +144,7 @@ function renderPlatform(){
   if(!platform){$("detected").classList.add("hide");$("unsupported").classList.remove("hide");$("auth").classList.add("hide");$("connect").classList.add("hide");track("unsupported_device");return}
   $("platform").value=platform;
   $("detectedText").textContent=platformCopy();
-  $("connectExplain").textContent=platform==="windows"?"One click starts the installer download. Open the downloaded file and approve any Windows security prompt.":"Magic Hands prepares one setup command for this "+platformCopy()+". Copy it into Terminal; pairing is automatic after it runs.";
+  $("connectExplain").textContent=platform==="windows"?"One click starts the installer download. Open the downloaded file and approve any Windows security prompt.":platform==="macos"?"Magic Hands prepares one setup command. Run it in Terminal, then approve Accessibility and Screen Recording when macOS asks.":"Magic Hands prepares one setup command for this Linux computer. Copy it into Terminal; pairing is automatic after it runs.";
 }
 async function verify(){
   if(!token()){$("auth").classList.remove("hide");track("auth_required");return}
@@ -180,7 +180,12 @@ async function start(){
 async function status(){
   if(!deviceId)return;
   const r=await api("/web/connect/status",{device_id:deviceId},true);
-  if(r.ok&&r.body.paired){
+  if(r.ok&&r.body.paired&&!r.body.ready){
+    setSetup(r.body.setup_hint||"This Mac is connected. Finish the required macOS privacy permissions, then return here.","ok");
+    if(!waitingPermissions){waitingPermissions=true;track("mac_permissions_needed");api("/web/connect/track",{device_id:deviceId,event:"mac_permissions_needed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{})}
+    return;
+  }
+  if(r.ok&&r.body.ready){
     if(poll)clearInterval(poll);poll=null;track("paired_success");
     api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
     $("connect").classList.add("hide");$("success").classList.remove("hide");
