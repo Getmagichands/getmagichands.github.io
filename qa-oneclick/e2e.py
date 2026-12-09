@@ -67,7 +67,8 @@ def run_installer(page):
         if PLAT=="linux":
             env.setdefault("DISPLAY",":0")
             env.setdefault("XDG_SESSION_TYPE","x11")
-        p=subprocess.run(cmd,shell=True,executable="/bin/bash",text=True,capture_output=True,timeout=240,env=env)
+        code=cmd.rsplit(" ",1)[-1]
+        p=subprocess.run(["bash",str(ROOT/"install.sh"),code],text=True,capture_output=True,timeout=300,env=env)
         print("INSTALL STDOUT\n"+p.stdout[-4000:],flush=True)
         print("INSTALL STDERR\n"+p.stderr[-4000:],flush=True)
         check(PLAT+" install script exits cleanly",p.returncode==0,p.returncode)
