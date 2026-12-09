@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#05060a">
+<title>Connect this computer · Magic Hands</title>
+<meta name="description" content="Create or sign in to your Magic Hands account, then connect this Windows, Mac or Linux computer.">
+<style>
+:root{--bg:#05060a;--panel:#0b0d16;--line:rgba(255,255,255,.10);--text:#eef0f6;--mute:#9aa1b5;--grad:linear-gradient(120deg,#7c5cff,#4f8bff 50%,#22d3ee)}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,sans-serif;background:radial-gradient(900px 500px at 15% -10%,rgba(124,92,255,.22),transparent 60%),radial-gradient(800px 500px at 95% 0%,rgba(34,211,238,.14),transparent 60%),var(--bg);color:var(--text);min-height:100vh;line-height:1.55}
+a{color:#a9b8ff;text-decoration:none}
+nav{border-bottom:1px solid var(--line);background:rgba(5,6,10,.78);backdrop-filter:blur(14px)}
+nav .in{max-width:920px;margin:auto;padding:15px 22px;display:flex;align-items:center;justify-content:space-between}
+.brand{font-weight:800;color:#fff;font-size:18px}
+.wrap{max-width:760px;margin:0 auto;padding:44px 22px 70px}
+h1{font-size:clamp(38px,7vw,64px);line-height:1.03;letter-spacing:-.045em;margin:10px 0 16px}
+h2{margin:0 0 8px}
+.grad{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead,.muted{color:var(--mute)}
+.card{background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:220px}
+label{display:block;font-size:14px;font-weight:700;color:#d7dbe8;margin:12px 0 5px}
+input,select{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:#0b0d16;color:#fff;font:inherit}
+button,.button{border:0;border-radius:13px;padding:14px 18px;background:var(--grad);color:#fff;font:inherit;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.secondary{background:rgba(255,255,255,.07);border:1px solid var(--line)}
+button:disabled{opacity:.55;cursor:not-allowed}
+.status{padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:#d7dbe8;margin:14px 0}
+.ok{border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.08)}
+.error{border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.08);color:#fecdd3}
+.hide{display:none!important}
+.code{display:block;white-space:pre-wrap;word-break:break-all;background:#05060a;border:1px solid var(--line);padding:14px;border-radius:12px;color:#d7dbe8;margin:12px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.steps{margin:10px 0 0;padding-left:22px;color:#cfd5e6}
+.steps li{margin:7px 0}
+.pill{display:inline-block;padding:6px 10px;border-radius:999px;background:rgba(124,92,255,.15);border:1px solid rgba(124,92,255,.35);font-size:13px;font-weight:700;color:#d8d0ff}
+.tiny{font-size:12px;color:#737b90;margin-top:10px}
+</style>
+</head>
+<body>
+<nav><div class="in"><a class="brand" href="/">Magic Hands</a><a href="/account">Account</a></div></nav>
+<main class="wrap">
+<span class="pill">Fast setup</span>
+<h1>Connect <span class="grad">this computer.</span></h1>
+<p class="lead">Create or sign in to your Magic Hands account once. Then Magic Hands connects this computer to that account automatically.</p>
+
+<div id="detected" class="card">
+  <div class="row">
+    <div class="grow"><strong>Computer detected</strong><div id="detectedText" class="muted">Checking…</div></div>
+    <div style="min-width:180px"><label for="platform">Operating system</label><select id="platform"><option value="windows">Windows</option><option value="macos">macOS</option><option value="linux">Linux</option></select></div>
+  </div>
+</div>
+
+<section id="auth" class="card hide">
+  <h2>1. Your Magic Hands account</h2>
+  <p class="muted">Your email identifies the account this computer belongs to.</p>
+  <div id="authStatus" class="status">Create an account or sign in.</div>
+  <label>Email</label><input id="email" type="email" autocomplete="email">
+  <label>Password</label><input id="password" type="password" minlength="8" autocomplete="current-password">
+  <label style="font-weight:500;display:flex;gap:9px;align-items:flex-start"><input id="age18" type="checkbox" style="width:auto;margin-top:4px"><span>I am 18 or older and agree to the <a href="/terms">Terms</a>.</span></label>
+  <label style="font-weight:500;display:flex;gap:9px;align-items:flex-start"><input id="optin" type="checkbox" style="width:auto;margin-top:4px"><span>Email me product news and offers (optional).</span></label>
+  <div class="row" style="margin-top:14px"><button id="signup">Create account & continue</button><button id="signin" class="secondary">Sign in</button></div>
+</section>
+
+<section id="connect" class="card hide">
+  <h2>2. Connect this computer</h2>
+  <div id="accountLine" class="status ok"></div>
+  <p id="connectExplain" class="muted"></p>
+  <button id="connectBtn" style="width:100%;font-size:18px">Connect this computer</button>
+  <div id="setup" class="hide">
+    <div id="setupStatus" class="status"></div>
+    <a id="downloadAgain" class="button secondary hide" href="#">Download installer again</a>
+    <div id="terminalBox" class="hide">
+      <code id="command" class="code"></code>
+      <button id="copyBtn">Copy setup command</button>
+      <ol class="steps"><li>Open Terminal on this computer.</li><li>Paste the command and press Enter.</li><li>Keep this page open. It will confirm when the computer is paired.</li></ol>
+    </div>
+  </div>
+</section>
+
+<section id="success" class="card hide">
+  <h2>✓ Connected</h2>
+  <div class="status ok">This computer is paired to your Magic Hands account.</div>
+  <p class="muted">Go back to ChatGPT and ask Magic Hands to take a screenshot of this computer.</p>
+  <a class="button" href="https://chatgpt.com/">Back to ChatGPT</a>
+</section>
+
+<div id="unsupported" class="card hide"><h2>Open this page on the computer you want to connect</h2><p class="muted">Windows, macOS and Linux computers are supported. Android phones use the separate phone setup flow.</p></div>
+<p class="tiny">Magic Hands never installs silently. Windows may ask you to approve the downloaded installer. macOS and Linux require one Terminal command.</p>
+</main>
+
+<script type="module">
+const W="https://magic-hands-public-mcp.vercel.app";
+const $=id=>document.getElementById(id);
+const token=()=>localStorage.getItem("mh_web");
+const setToken=t=>t?localStorage.setItem("mh_web",t):localStorage.removeItem("mh_web");
+
+function detect(){
+  const u=(navigator.userAgentData?.platform||navigator.platform||navigator.userAgent||"").toLowerCase();
+  if(/win/.test(u)) return "windows";
+  if(/mac/.test(u)) return "macos";
+  if(/linux|x11/.test(u)&&!/android/.test(u)) return "linux";
+  return "";
+}
+function sourceNow(){
+  const q=new URLSearchParams(location.search);
+  let source=(q.get("src")||q.get("utm_source")||"").toLowerCase();
+  if(!source&&document.referrer){
+    try{
+      const h=new URL(document.referrer).hostname.toLowerCase();
+      if(h.includes("chatgpt.com")||h.includes("openai.com")) source="chatgpt";
+      else if(h.includes("claude.ai")) source="claude";
+      else if(h.includes("perplexity")) source="perplexity";
+      else if(h.includes("google")) source="google";
+    }catch{}
+  }
+  let old=null;
+  try{old=JSON.parse(localStorage.getItem("mh_acq")||"null")}catch{}
+  if(!source&&old&&Date.now()-old.at<86400000) source=old.source;
+  if(!source) source="direct";
+  const sid=(old&&Date.now()-old.at<86400000&&old.sid)||(crypto.randomUUID?crypto.randomUUID():(Date.now()+"-"+Math.random().toString(36).slice(2)));
+  const a={source,sid,at:Date.now()};
+  localStorage.setItem("mh_acq",JSON.stringify(a));
+  return a;
+}
+const acq=sourceNow();
+let platform=detect(),deviceId=null,poll=null;
+
+async function api(path,body={},auth=false){
+  const headers={"content-type":"application/json"};
+  if(auth&&token()) headers.authorization="Bearer "+token();
+  const r=await fetch(W+path,{method:"POST",headers,body:JSON.stringify(body)});
+  let j={};try{j=await r.json()}catch{}
+  return {ok:r.ok,status:r.status,body:j};
+}
+function track(event,extra={}){
+  fetch(W+"/api/funnel",{method:"POST",keepalive:true,body:JSON.stringify({sid:acq.sid,event,source:acq.source,platform:platform||"",path:location.pathname,ref:document.referrer,...extra})}).catch(()=>{});
+}
+function setAuth(t,k=""){$("authStatus").textContent=t;$("authStatus").className="status "+k}
+function setSetup(t,k=""){$("setupStatus").textContent=t;$("setupStatus").className="status "+k}
+function platformCopy(){return platform==="windows"?"Windows PC":platform==="macos"?"Mac":"Linux computer"}
+function renderPlatform(){
+  if(!platform){$("detected").classList.add("hide");$("unsupported").classList.remove("hide");$("auth").classList.add("hide");$("connect").classList.add("hide");track("unsupported_device");return}
+  $("platform").value=platform;
+  $("detectedText").textContent=platformCopy();
+  $("connectExplain").textContent=platform==="windows"?"One click starts the installer download. Open the downloaded file and approve any Windows security prompt.":"Magic Hands prepares one setup command for this "+platformCopy()+". Copy it into Terminal; pairing is automatic after it runs.";
+}
+async function verify(){
+  if(!token()){$("auth").classList.remove("hide");track("auth_required");return}
+  const me=await api("/billing/me",{},true);
+  if(!me.ok){setToken(null);$("auth").classList.remove("hide");track("auth_required");return}
+  $("auth").classList.add("hide");$("connect").classList.remove("hide");$("accountLine").textContent="Signed in as "+me.body.email;track("ready_to_connect");
+}
+async function auth(mode){
+  const email=$("email").value.trim(),password=$("password").value;
+  if(mode==="signup"&&!$("age18").checked){setAuth("Confirm you are 18 or older and agree to the Terms.","error");return}
+  setAuth(mode==="signup"?"Creating account…":"Signing in…");
+  const r=await api("/web/"+mode,{email,password,age18:mode==="signup",optin:$("optin").checked,source:acq.source,sid:acq.sid});
+  if(!r.ok||!r.body.token){setAuth(r.body.error||"Could not sign in.","error");track("auth_failed",{mode});return}
+  setToken(r.body.token);track(mode==="signup"?"account_created":"signed_in");await verify();
+}
+async function start(){
+  platform=$("platform").value;renderPlatform();$("connectBtn").disabled=true;$("setup").classList.remove("hide");setSetup("Preparing this "+platformCopy()+"…");track("connect_clicked");
+  const r=await api("/web/connect/start",{platform,source:acq.source,sid:acq.sid},true);
+  if(!r.ok){setSetup(r.body.error||"Could not start setup.","error");$("connectBtn").disabled=false;track("connect_start_failed");return}
+  deviceId=r.body.device_id;track("pairing_created");
+  if(platform==="windows"){
+    setSetup("Your installer is downloading. Open MagicHandsSetup…exe when it finishes.","ok");
+    $("downloadAgain").href=r.body.download_url;$("downloadAgain").classList.remove("hide");
+    api("/web/connect/track",{device_id:deviceId,event:"installer_offered",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+    location.href=r.body.download_url;
+  }else{
+    $("terminalBox").classList.remove("hide");$("command").textContent=r.body.install_command;
+    setSetup("Setup command is ready. Copy it into Terminal.","ok");
+    api("/web/connect/track",{device_id:deviceId,event:"command_ready",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+  }
+  beginPoll();
+}
+async function status(){
+  if(!deviceId)return;
+  const r=await api("/web/connect/status",{device_id:deviceId},true);
+  if(r.ok&&r.body.paired){
+    if(poll)clearInterval(poll);poll=null;track("paired_success");
+    api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+    $("connect").classList.add("hide");$("success").classList.remove("hide");
+  }
+}
+function beginPoll(){status();poll=setInterval(status,5000);setTimeout(()=>{if(poll){clearInterval(poll);poll=null}},180000)}
+
+$("platform").addEventListener("change",e=>{platform=e.target.value;renderPlatform();track("platform_changed")});
+$("signup").onclick=()=>auth("signup");
+$("signin").onclick=()=>auth("login");
+$("connectBtn").onclick=start;
+$("copyBtn").onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($("command").textContent);
+    $("copyBtn").textContent="Copied — paste in Terminal";
+    track("command_copied");
+    api("/web/connect/track",{device_id:deviceId,event:"command_copied",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+  }catch{$("copyBtn").textContent="Select and copy the command above"}
+};
+$("password").addEventListener("keydown",e=>{if(e.key==="Enter")auth("login")});
+track("connect_landing");renderPlatform();verify();
+</script>
+</body>
+</html>
