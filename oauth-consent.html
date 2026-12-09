@@ -65,6 +65,22 @@ const sb=createClient("https://apkfpnjonodbssujjtdn.supabase.co","sb_publishable
 const $=q=>document.querySelector(q),status=$("#status"),details=$("#details"),login=$("#login");
 const id=new URLSearchParams(location.search).get("authorization_id");
 const setStatus=(t,k="")=>{status.textContent=t;status.className="status "+k};
+const API="https://magic-hands-public-mcp.vercel.app";
+async function recoveryCheck(session, password){
+  if(!session?.access_token){setStatus("Your sign-in expired. Reopen Magic Hands from your AI app.","error");return false}
+  const legacy_token=session.access_token;
+  const request=async (token)=>{const response=await fetch(API+"/web/legacy-link",{method:"POST",headers:{"content-type":"application/json",...(token?{authorization:"Bearer "+token}:{})},body:JSON.stringify({legacy_token})});if(!response.ok)throw new Error("Unable to connect your account safely. Please contact Magic Hands support.");return response.json()};
+  try{
+    let result=await request();
+    if(result.status==="ready")return true;
+    if(result.status!=="sign_in_required")throw new Error("Unable to connect your account safely.");
+    const email=session.user?.email;
+    if(!password){login.hidden=false;details.hidden=true;$("#email").value=email||"";$("#email").readOnly=true;$("#signup").hidden=true;$("#signin").textContent="Connect existing account";setStatus("Enter your existing Magic Hands website password to keep your account and credits.");$("#signin").onclick=async()=>{if(await recoveryCheck(session,$("#pw").value))await review()};return false}
+    const sign=await fetch(API+"/web/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,password})});
+    if(!sign.ok){login.hidden=false;details.hidden=true;$("#email").value=email||"";$("#email").readOnly=true;$("#signup").hidden=true;$("#signin").textContent="Connect existing account";setStatus("Enter the password for your existing Magic Hands website account.","error");$("#signin").onclick=async()=>{if(await recoveryCheck(session,$("#pw").value))await review()};return false}
+    const data=await sign.json();result=await request(data.token);if(result.status!=="ready")throw new Error("Your existing account could not be linked.");return true;
+  }catch(e){setStatus(e.message||"Connection failed. Please try again.","error");return false}
+}
 async function review(){
   const {data,error}=await sb.auth.oauth.getAuthorizationDetails(id);
   if(error||!data){setStatus((error&&error.message)||"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
@@ -77,7 +93,7 @@ async function review(){
 if(!id){setStatus("This sign-in link is from an older version. Please reconnect Magic Hands from your AI app.","error")}
 else{
   const {data:{user}}=await sb.auth.getUser();
-  if(user){await review()}
+  if(user){const {data:{session}}=await sb.auth.getSession();if(await recoveryCheck(session))await review()}
   else{
     login.hidden=false;setStatus("Sign in to connect Magic Hands to your AI app.");
     const go=async mode=>{
@@ -88,7 +104,7 @@ else{
       const r=mode==="signup"?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.href,data:{age_18_confirmed:true}}}):await sb.auth.signInWithPassword({email,password});
       if(r.error){setStatus(r.error.message,"error");return}
       if(!r.data.session){setStatus("Check your email and tap the confirmation link, then you'll come right back here.","ok");return}
-      await review();
+      if(await recoveryCheck(r.data.session,password))await review();
     };
     $("#signin").onclick=()=>go("signin");$("#signup").onclick=()=>go("signup");
   }
