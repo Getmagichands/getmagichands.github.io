@@ -14,6 +14,14 @@ jobs:
       - name: Install Playwright library
         shell: pwsh
         run: pip install playwright
+      - name: Fix browser download context in test harness
+        shell: pwsh
+        run: |
+          $p = "qa-windows/recovery_link_e2e.py"
+          $s = Get-Content -Raw $p
+          $s = $s.Replace('browser=p.chromium.launch(channel="msedge",headless=True,accept_downloads=True)', 'browser=p.chromium.launch(channel="msedge",headless=True)')
+          $s = $s.Replace('    page=browser.new_page()', "    context=browser.new_context(accept_downloads=True)`n    page=context.new_page()")
+          Set-Content -Path $p -Value $s
       - name: Test public recovery link through real Edge and real installer
         shell: pwsh
         run: python qa-windows/recovery_link_e2e.py
