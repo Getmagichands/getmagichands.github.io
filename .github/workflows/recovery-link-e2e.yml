@@ -1,0 +1,18 @@
+name: Recovery link Windows E2E
+on:
+  push:
+    paths:
+      - "qa-windows/recovery_link_e2e.py"
+      - ".github/workflows/recovery-link-e2e.yml"
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright library
+        shell: pwsh
+        run: pip install playwright
+      - name: Test public recovery link through real Edge and real installer
+        shell: pwsh
+        run: python qa-windows/recovery_link_e2e.py
