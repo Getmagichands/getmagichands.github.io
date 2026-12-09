@@ -1,0 +1,26 @@
+name: One-click connect E2E
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "qa-oneclick/**"
+      - ".github/workflows/oneclick-connect-e2e.yml"
+      - "connect.html"
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test dependencies
+        shell: bash
+        run: |
+          python3 -m pip install --quiet requests playwright
+          python3 -m playwright install chromium
+      - name: Run real signup and pairing flow
+        shell: bash
+        run: python3 qa-oneclick/e2e.py
