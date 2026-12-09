@@ -14,9 +14,6 @@ if [ -z "$CODE" ]; then
   exit 1
 fi
 
-# Best-effort funnel tracking: records that the Mac/Linux installer was actually run.
-curl -fsS -X POST "https://magic-hands-public-mcp.vercel.app/api/install-start" -H "content-type: application/json" --data "{\"pairing_code\":\"$CODE\"}" >/dev/null 2>&1 || true
-
 OS="$(uname -s)"
 echo "Setting up Magic Hands on $OS..."
 
@@ -26,9 +23,26 @@ if [ "$OS" = "Linux" ]; then
   for t in python3 xdotool ffmpeg curl; do command -v "$t" >/dev/null 2>&1 || MISSING="$MISSING $t"; done
   if [ -n "$MISSING" ]; then
     echo "Magic Hands needs:$MISSING"
-    echo "Install with: sudo apt install$MISSING   (Fedora: sudo dnf install$MISSING)"
-    echo "Then run this same command again."
-    exit 1
+    RUN_AS_ROOT=""
+    if [ "$(id -u)" -ne 0 ]; then
+      if command -v sudo >/dev/null 2>&1; then RUN_AS_ROOT="sudo"; else
+        echo "Please install:$MISSING as an administrator, then run this setup again."
+        exit 1
+      fi
+    fi
+    if command -v apt-get >/dev/null 2>&1; then
+      echo "Installing the missing Linux packages..."
+      $RUN_AS_ROOT apt-get update -qq
+      $RUN_AS_ROOT apt-get install -y $MISSING
+    elif command -v dnf >/dev/null 2>&1; then
+      echo "Installing the missing Linux packages..."
+      $RUN_AS_ROOT dnf install -y $MISSING
+    else
+      echo "Install these packages with your system package manager:$MISSING"
+      echo "Then run this same setup command again."
+      exit 1
+    fi
+    for t in python3 xdotool ffmpeg curl; do command -v "$t" >/dev/null 2>&1 || { echo "Still missing $t after installation."; exit 1; }; done
   fi
   if [ "${XDG_SESSION_TYPE:-x11}" = "wayland" ]; then
     echo "Heads up: Magic Hands on Linux needs an X11 (Xorg) session. On Wayland, pick an Xorg session at the login screen."
