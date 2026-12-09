@@ -70,6 +70,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <button id="connectBtn" style="width:100%;font-size:18px">Connect this computer</button>
   <div id="setup" class="hide">
     <div id="setupStatus" class="status"></div>
+    <div id="macPerms" class="hide">
+      <div class="row">
+        <a id="openAccessibility" class="button" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility">Open Accessibility</a>
+        <a id="openScreenRecording" class="button secondary" href="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture">Open Screen Recording</a>
+      </div>
+      <p class="muted">Turn Magic Hands on in both. Apple requires you to approve these switches yourself.</p>
+    </div>
     <a id="downloadAgain" class="button secondary hide" href="#">Download installer again</a>
     <div id="terminalBox" class="hide">
       <code id="command" class="code"></code>
@@ -182,10 +189,12 @@ async function status(){
   const r=await api("/web/connect/status",{device_id:deviceId},true);
   if(r.ok&&r.body.paired&&!r.body.ready){
     setSetup(r.body.setup_hint||"This Mac is connected. Finish the required macOS privacy permissions, then return here.","ok");
+    if(platform==="macos") $("macPerms").classList.remove("hide");
     if(!waitingPermissions){waitingPermissions=true;track("mac_permissions_needed");api("/web/connect/track",{device_id:deviceId,event:"mac_permissions_needed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{})}
     return;
   }
   if(r.ok&&r.body.ready){
+    $("macPerms").classList.add("hide");
     if(poll)clearInterval(poll);poll=null;track("paired_success");
     api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
     $("connect").classList.add("hide");$("success").classList.remove("hide");
