@@ -1,0 +1,26 @@
+name: Windows real installer recording (QA only)
+on:
+  push:
+    branches: [qa/windows-setup-recording-20261209]
+    paths: ['.github/workflows/windows-installer-recording.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install recording dependencies
+        run: python -m pip install --disable-pip-version-check pillow imageio imageio-ffmpeg numpy pywinauto
+      - name: Run real installer and capture desktop
+        run: python qa-windows/record_setup.py
+      - name: Upload QA recording and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-setup-evidence
+          path: qa-evidence/
+          retention-days: 3
+          if-no-files-found: warn
