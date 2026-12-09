@@ -14,6 +14,9 @@ if [ -z "$CODE" ]; then
   exit 1
 fi
 
+# Best-effort funnel tracking: records that the Mac/Linux installer was actually run.
+curl -fsS -X POST "https://magic-hands-public-mcp.vercel.app/api/install-start" -H "content-type: application/json" --data "{\"pairing_code\":\"$CODE\"}" >/dev/null 2>&1 || true
+
 OS="$(uname -s)"
 echo "Setting up Magic Hands on $OS..."
 
