@@ -1,0 +1,20 @@
+name: One-click connect macOS 14 E2E
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/oneclick-macos14-e2e.yml"
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install browser test dependencies
+        shell: bash
+        run: |
+          python3 -m pip install --quiet requests playwright
+          python3 -m playwright install chromium
+      - name: Run real signup and pairing flow
+        shell: bash
+        run: python3 qa-oneclick/e2e.py
