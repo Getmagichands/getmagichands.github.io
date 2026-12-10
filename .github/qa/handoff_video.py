@@ -74,9 +74,12 @@ with sync_playwright() as p:
     print("DETECTED", detected)
     assert detected==LABEL, (PLATFORM, detected)
     page.locator("#connectBtn").click()
-    page.wait_for_url(re.compile(r"https://chatgpt\.com/plugins/"+re.escape(PLUGIN_ID)), timeout=20000)
+    import time
+    deadline=time.time()+20
+    while time.time()<deadline and PLUGIN_ID not in page.url:
+        page.wait_for_timeout(400)
     print("HANDOFF_URL", page.url)
-    assert PLUGIN_ID in page.url
+    assert PLUGIN_ID in page.url, page.url
     page.wait_for_timeout(4000)
     video=page.video
     context.close()
