@@ -87,10 +87,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </section>
 
 <section id="success" class="card hide">
-  <h2>✓ Connected</h2>
-  <div class="status ok">This computer is paired to your Magic Hands account.</div>
-  <p class="muted">Go back to ChatGPT and ask Magic Hands to take a screenshot of this computer.</p>
-  <a class="button" href="https://chatgpt.com/">Back to ChatGPT</a>
+  <h2>✓ Computer connected</h2>
+  <div class="status ok">Your computer is paired. One last step: open Magic Hands in ChatGPT.</div>
+  <p class="muted">Open Magic Hands in ChatGPT, connect it if prompted, then try: “Take a screenshot of my computer.”</p>
+  <a id="chatgptHandoff" class="button" href="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=1">Open Magic Hands in ChatGPT</a>
 </section>
 
 <div id="unsupported" class="card hide"><h2>Open this page on the computer you want to connect</h2><p class="muted">Windows, macOS and Linux computers are supported. Android phones use the separate phone setup flow.</p></div>
@@ -206,6 +206,10 @@ $("platform").addEventListener("change",e=>{platform=e.target.value;renderPlatfo
 $("signup").onclick=()=>auth("signup");
 $("signin").onclick=()=>auth("login");
 $("connectBtn").onclick=start;
+$("chatgptHandoff").onclick=()=>{
+  track("chatgpt_handoff_clicked");
+  if(deviceId) api("/web/connect/track",{device_id:deviceId,event:"chatgpt_handoff_clicked",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+};
 $("copyBtn").onclick=async()=>{
   try{
     await navigator.clipboard.writeText($("command").textContent);
