@@ -99,6 +99,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <script type="module">
 const W="https://magic-hands-public-mcp.vercel.app";
+const CHATGPT_MAGIC_HANDS="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=1";
 const $=id=>document.getElementById(id);
 const token=()=>localStorage.getItem("mh_web");
 const setToken=t=>t?localStorage.setItem("mh_web",t):localStorage.removeItem("mh_web");
@@ -198,6 +199,11 @@ async function status(){
     if(poll)clearInterval(poll);poll=null;track("paired_success");
     api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
     $("connect").classList.add("hide");$("success").classList.remove("hide");
+    setTimeout(()=>{
+      track("chatgpt_handoff_auto");
+      if(deviceId) api("/web/connect/track",{device_id:deviceId,event:"chatgpt_handoff_auto",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+      location.href=CHATGPT_MAGIC_HANDS;
+    },1800);
   }
 }
 function beginPoll(){status();poll=setInterval(status,5000);setTimeout(()=>{if(poll){clearInterval(poll);poll=null}},180000)}
