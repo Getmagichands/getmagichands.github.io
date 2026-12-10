@@ -87,16 +87,31 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </section>
 
 <section id="success" class="card hide">
-  <h2>✓ Connected</h2>
+  <h2>✓ Computer connected</h2>
   <div class="status ok">This computer is paired to your Magic Hands account.</div>
-  <p class="muted">Go back to ChatGPT and try: “Take a screenshot of my computer.” If you came here directly and have not connected Magic Hands in ChatGPT yet, use the link below.</p>
-  <a id="chatgptHandoff" class="button" href="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=1">Open Magic Hands in ChatGPT</a>
+  <div id="androidOffer">
+    <p class="muted">Have an Android phone? Add it to the same Magic Hands account now, or finish in ChatGPT.</p>
+    <div class="row">
+      <button id="addAndroid">Add my Android phone</button>
+      <a id="chatgptHandoff" class="button secondary" href="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=1">Finish in ChatGPT</a>
+    </div>
+    <p class="tiny">If you do nothing, Magic Hands will return to ChatGPT automatically.</p>
+  </div>
+  <div id="androidSetup" class="hide">
+    <h2 style="margin-top:18px">Add your Android phone</h2>
+    <p class="muted">1. Scan this QR code with your Android phone. 2. Install and open Magic Hands. 3. Turn on the Magic Hands Accessibility switch.</p>
+    <div id="androidQr" style="background:#fff;padding:10px;border-radius:12px;width:max-content;margin:14px auto"></div>
+    <a id="androidLink" class="button" href="#" target="_blank" rel="noopener">Open phone setup</a>
+    <div id="androidStatus" class="status">Waiting for your phone…</div>
+    <button id="skipAndroid" class="secondary">Finish in ChatGPT</button>
+  </div>
 </section>
 
 <div id="unsupported" class="card hide"><h2>Open this page on the computer you want to connect</h2><p class="muted">Windows, macOS and Linux computers are supported. Android phones use the separate phone setup flow.</p></div>
 <p class="tiny">Magic Hands never installs silently. Windows may ask you to approve the downloaded installer. macOS and Linux require one Terminal command.</p>
 </main>
 
+<script src="/qrcode.min.js"></script>
 <script type="module">
 const W="https://magic-hands-public-mcp.vercel.app";
 const CHATGPT_MAGIC_HANDS="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=1";
@@ -133,7 +148,7 @@ function sourceNow(){
   return a;
 }
 const acq=sourceNow();
-let platform=detect(),deviceId=null,poll=null,waitingPermissions=false;
+let platform=detect(),deviceId=null,poll=null,waitingPermissions=false,handoffTimer=null,phoneDeviceId=null,phonePoll=null;
 
 async function api(path,body={},auth=false){
   const headers={"content-type":"application/json"};
@@ -199,22 +214,62 @@ async function status(){
     if(poll)clearInterval(poll);poll=null;track("paired_success");
     api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
     $("connect").classList.add("hide");$("success").classList.remove("hide");
-    setTimeout(()=>{
-      track("chatgpt_handoff_auto");
-      if(deviceId) api("/web/connect/track",{device_id:deviceId,event:"chatgpt_handoff_auto",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
-      location.href=CHATGPT_MAGIC_HANDS;
-    },1800);
+    scheduleHandoff();
   }
 }
 function beginPoll(){status();poll=setInterval(status,5000);setTimeout(()=>{if(poll){clearInterval(poll);poll=null}},180000)}
+
+function goChatGPT(auto=false){
+  if(handoffTimer){clearTimeout(handoffTimer);handoffTimer=null}
+  if(phonePoll){clearInterval(phonePoll);phonePoll=null}
+  const event=auto?"chatgpt_handoff_auto":"chatgpt_handoff_clicked";
+  track(event);
+  if(deviceId) api("/web/connect/track",{device_id:deviceId,event,sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+  location.href=CHATGPT_MAGIC_HANDS;
+}
+function scheduleHandoff(){
+  if(handoffTimer)clearTimeout(handoffTimer);
+  handoffTimer=setTimeout(()=>goChatGPT(true),6500);
+}
+async function addAndroid(){
+  if(handoffTimer){clearTimeout(handoffTimer);handoffTimer=null}
+  $("addAndroid").disabled=true;$("addAndroid").textContent="Preparing phone setup…";
+  const r=await api("/web/connect/start",{platform:"android",source:acq.source,sid:acq.sid},true);
+  if(!r.ok||!r.body.setup_link){$("addAndroid").disabled=false;$("addAndroid").textContent="Try Android setup again";return}
+  phoneDeviceId=r.body.device_id;
+  $("androidOffer").classList.add("hide");$("androidSetup").classList.remove("hide");
+  $("androidLink").href=r.body.setup_link;$("androidQr").innerHTML="";
+  try{new QRCode($("androidQr"),{text:r.body.setup_link,width:190,height:190})}catch{}
+  track("android_add_started");
+  api("/web/connect/track",{device_id:phoneDeviceId,event:"android_add_started",sid:acq.sid,source:acq.source,platform:"android"},true).catch(()=>{});
+  phoneStatus();phonePoll=setInterval(phoneStatus,3000);
+}
+async function phoneStatus(){
+  if(!phoneDeviceId)return;
+  const r=await api("/web/connect/status",{device_id:phoneDeviceId},true);
+  if(!r.ok)return;
+  if(r.body.ready){
+    $("androidStatus").textContent="✓ Android phone connected and ready.";$("androidStatus").className="status ok";
+    if(phonePoll){clearInterval(phonePoll);phonePoll=null}
+    track("android_paired_success");
+    api("/web/connect/track",{device_id:phoneDeviceId,event:"android_paired_success",sid:acq.sid,source:acq.source,platform:"android"},true).catch(()=>{});
+    handoffTimer=setTimeout(()=>goChatGPT(true),1800);
+  }else if(r.body.paired){
+    $("androidStatus").textContent=r.body.setup_hint||"Phone connected. Finish the Magic Hands switch on the phone.";
+    $("androidStatus").className="status ok";
+  }
+}
 
 $("platform").addEventListener("change",e=>{platform=e.target.value;renderPlatform();track("platform_changed")});
 $("signup").onclick=()=>auth("signup");
 $("signin").onclick=()=>auth("login");
 $("connectBtn").onclick=start;
-$("chatgptHandoff").onclick=()=>{
-  track("chatgpt_handoff_clicked");
-  if(deviceId) api("/web/connect/track",{device_id:deviceId,event:"chatgpt_handoff_clicked",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+$("chatgptHandoff").onclick=e=>{e.preventDefault();goChatGPT(false)};
+$("addAndroid").onclick=addAndroid;
+$("skipAndroid").onclick=()=>goChatGPT(false);
+$("androidLink").onclick=()=>{
+  track("android_setup_link_clicked");
+  if(phoneDeviceId)api("/web/connect/track",{device_id:phoneDeviceId,event:"android_setup_link_clicked",sid:acq.sid,source:acq.source,platform:"android"},true).catch(()=>{});
 };
 $("copyBtn").onclick=async()=>{
   try{
