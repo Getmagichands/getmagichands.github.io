@@ -1,0 +1,30 @@
+name: Android add-on onboarding QA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "connect.html"
+      - "qrcode.min.js"
+      - ".github/qa/android_addon.py"
+      - ".github/workflows/android-addon-qa.yml"
+
+jobs:
+  android-addon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Run local site
+        run: |
+          python -m http.server 8877 --bind 127.0.0.1 > /tmp/mh-qa-http.log 2>&1 &
+          echo $! > /tmp/mh-qa-http.pid
+          sleep 1
+          curl -fsS http://127.0.0.1:8877/connect.html > /dev/null
+      - name: Test PC to Android onboarding
+        env:
+          MH_QA_URL: http://127.0.0.1:8877/connect.html
+        run: python .github/qa/android_addon.py
