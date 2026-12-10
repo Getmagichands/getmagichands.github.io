@@ -1,0 +1,38 @@
+name: ChatGPT handoff video QA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/qa/handoff_video.py"
+      - ".github/workflows/handoff-video-qa.yml"
+
+jobs:
+  handoff:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-15-intel
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      MH_QA_PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Record live handoff
+        run: python .github/qa/handoff_video.py
+      - name: Upload handoff video
+        uses: actions/upload-artifact@v4
+        with:
+          name: handoff-${{ matrix.platform }}
+          path: handoff-videos/handoff-${{ matrix.platform }}.webm
+          if-no-files-found: error
