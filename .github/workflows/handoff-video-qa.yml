@@ -1,4 +1,5 @@
 name: ChatGPT handoff video QA
+# Windows recording harness retry
 on:
   workflow_dispatch:
   push:
