@@ -87,9 +87,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </section>
 
 <section id="success" class="card hide">
-  <h2>✓ Verified and ready</h2>
-  <div class="status ok">Magic Hands sent a private connection test and this computer answered successfully. No files or screen contents were read.</div>
-  <p class="muted">In ChatGPT you can ask Magic Hands to operate apps and websites, work with files, or run code and commands on this computer. A simple first test is: “Take a screenshot of my computer.” Nothing else is read or changed until you ask.</p>
+  <h2>✓ Computer connected</h2>
+  <div class="status ok">This computer is paired to your Magic Hands account.</div>
   <div id="androidOffer">
     <p class="muted">Have an Android phone? Add it to the same Magic Hands account now, or finish in ChatGPT.</p>
     <div class="row">
@@ -170,10 +169,53 @@ function renderPlatform(){
   $("detectedText").textContent=platformCopy();
   $("connectExplain").textContent=platform==="windows"?"One click starts the installer download. Open the downloaded file and approve any Windows security prompt.":platform==="macos"?"Magic Hands prepares one setup command. Run it in Terminal, then approve Accessibility and Screen Recording when macOS asks.":"Magic Hands prepares one setup command for this Linux computer. Copy it into Terminal; pairing is automatic after it runs.";
 }
+// One-click authorize handoff (2026-12-10): /authorize links here with
+// ?return_to=<authorize URL> when the user is already signed in on the
+// website. Mint a one-time code and send them straight back, so
+// /authorize shows Allow instead of the password form. If anything
+// fails, fall back to the password form -- never break the current flow.
+const AUTH_HOSTS=["magic-hands-public-mcp.vercel.app","magic-hands.sparks-prime-jk.workers.dev"];
+function getReturnTo(){
+  try{
+    const raw=new URLSearchParams(location.search).get("return_to");
+    if(!raw) return null;
+    const u=new URL(raw);
+    if(u.protocol!=="https:"||u.pathname!=="/authorize"||!AUTH_HOSTS.includes(u.hostname)) return null;
+    if(!u.searchParams.get("client_id")||!u.searchParams.get("redirect_uri")||!u.searchParams.get("code_challenge")) return null;
+    return u;
+  }catch{return null}
+}
+const returnTo=getReturnTo();
+async function doHandoff(){
+  if(!returnTo) return;
+  track("authorize_handoff_started");
+  $("auth").classList.add("hide");
+  $("connect").classList.remove("hide");
+  $("accountLine").textContent="Signing you in to ChatGPT...";
+  const p=returnTo.searchParams;
+  const r=await api("/web/authorize-handoff",{client_id:p.get("client_id"),redirect_uri:p.get("redirect_uri"),code_challenge:p.get("code_challenge"),code_challenge_method:p.get("code_challenge_method")||"S256",state:p.get("state")||""},true);
+  if(r.ok&&r.body.handoff){
+    track("authorize_handoff_ok");
+    returnTo.searchParams.set("handoff",r.body.handoff);
+    location.href=returnTo.toString();
+    return;
+  }
+  track("authorize_handoff_failed",{status:r.status});
+  if(r.status===401){
+    setToken(null);
+    $("connect").classList.add("hide");
+    $("auth").classList.remove("hide");
+    setAuth("Your session expired -- sign in to continue to ChatGPT.","error");
+    return;
+  }
+  location.href=returnTo.toString();
+}
+
 async function verify(){
   if(!token()){$("auth").classList.remove("hide");track("auth_required");return}
   const me=await api("/billing/me",{},true);
   if(!me.ok){setToken(null);$("auth").classList.remove("hide");track("auth_required");return}
+  if(returnTo){doHandoff();return}
   $("auth").classList.add("hide");$("connect").classList.remove("hide");$("accountLine").textContent="Signed in as "+me.body.email;track("ready_to_connect");
 }
 async function auth(mode){
