@@ -193,14 +193,33 @@ async function recoveryCheck(session, password){
     const data=await sign.json();result=await request(data.token);if(result.status!=="ready")throw new Error("Your existing account could not be linked.");return true;
   }catch(e){setStatus(e.message||"Connection failed. Please try again.","error");return false}
 }
+// origin-proxy-v1: Supabase rejects authorization details/approve/deny
+// from this page's GitHub origin ("unauthorized request origin"), so
+// those three calls go through the Magic Hands server, which relays
+// them with this user's own Supabase session and no Origin header.
+async function consentProxy(action){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session?.access_token)return{ok:false,data:{error:"invalid_legacy_session"}};
+  const headers={"content-type":"application/json"};
+  const wt=webToken();if(wt)headers.authorization="Bearer "+wt;
+  let r;try{r=await fetch(API+"/web/legacy-consent",{method:"POST",headers,
+    body:JSON.stringify({authorization_id:id,action,legacy_token:session.access_token})})}
+  catch(e){return{ok:false,data:{error:"network"}}}
+  let d={};try{d=await r.json()}catch(e){}
+  return{ok:r.ok,status:r.status,data:d};
+}
 async function review(){
-  const {data,error}=await sb.auth.oauth.getAuthorizationDetails(id);
-  if(error||!data){setStatus((error&&error.message)||"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
-  if(!("authorization_id" in data)){location.href=data.redirect_url;return}
-  $("#client").textContent=(data.client&&data.client.name)||"Your AI assistant";
+  const r=await consentProxy("details");
+  if(!r.ok){setStatus(r.data?.error==="account_mismatch"?"That account doesn't match your Magic Hands website account, so nothing was connected. Sign in with the matching account.":"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
+  if(r.data.redirect_url){location.href=r.data.redirect_url;return}
+  $("#client").textContent=r.data.client?.name||"Your AI assistant";
   login.hidden=true;details.hidden=false;setStatus("Almost done. Approve the connection below.","ok");
-  $("#approve").onclick=async()=>{setStatus("Connecting…");const {data:r,error:e}=await sb.auth.oauth.approveAuthorization(id);if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
-  $("#deny").onclick=async()=>{setStatus("Cancelling…");const {data:r,error:e}=await sb.auth.oauth.denyAuthorization(id);if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
+  const decide=async action=>{setStatus(action==="approve"?"Connecting…":"Cancelling…");
+    const x=await consentProxy(action);
+    if(!x.ok||!x.data.redirect_url){setStatus("This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
+    location.href=x.data.redirect_url};
+  $("#approve").onclick=()=>decide("approve");
+  $("#deny").onclick=()=>decide("deny");
 }
 function wireLogin(){
   const go=async mode=>{
