@@ -88,7 +88,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
 <section id="success" class="card hide">
   <h2>✓ Computer connected</h2>
-  <div class="status ok">This computer is paired to your Magic Hands account.</div>
+  <div class="status ok">This computer is paired to your Magic Hands account. Do not download or pair again — the last step is in ChatGPT.</div>
   <div id="androidOffer">
     <p class="muted">Have an Android phone? Add it to the same Magic Hands account now, or finish in ChatGPT.</p>
     <div class="row">
@@ -105,6 +105,25 @@ button:disabled{opacity:.55;cursor:not-allowed}
     <div id="androidStatus" class="status">Waiting for your phone…</div>
     <button id="skipAndroid" class="secondary">Finish in ChatGPT</button>
   </div>
+</section>
+
+
+<section id="stuck" class="card hide">
+  <h2 id="stuckTitle">✓ Your computer is already paired</h2>
+  <div id="stuckStatus" class="status ok">Pairing worked. ChatGPT just has not connected to Magic Hands yet.</div>
+  <p class="muted"><strong>Do not download the installer or pair again</strong> — that will not finish setup. Do this instead:</p>
+  <ol class="steps">
+    <li>Return to <strong>ChatGPT</strong>.</li>
+    <li>Open the <strong>Magic Hands</strong> plugin.</li>
+    <li>Tap <strong>Connect</strong> (or <strong>Install</strong>).</li>
+    <li>Tap <strong>Approve</strong> / <strong>Allow</strong> when asked, using this same email.</li>
+    <li>Then ask ChatGPT to list your computers.</li>
+  </ol>
+  <div class="row">
+    <button id="stuckChatgpt">Open Magic Hands in ChatGPT</button>
+    <button id="pairAnother" class="secondary">Pair a different computer instead</button>
+  </div>
+  <p class="tiny">Keep this page open if you like — it will confirm here once ChatGPT connects.</p>
 </section>
 
 <div id="unsupported" class="card hide"><h2>Open this page on the computer you want to connect</h2><p class="muted">Windows, macOS and Linux computers are supported. Android phones use the separate phone setup flow.</p></div>
@@ -148,7 +167,7 @@ function sourceNow(){
   return a;
 }
 const acq=sourceNow();
-let platform=detect(),deviceId=null,poll=null,waitingPermissions=false,handoffTimer=null,phoneDeviceId=null,phonePoll=null;
+let platform=detect(),deviceId=null,poll=null,waitingPermissions=false,handoffTimer=null,phoneDeviceId=null,phonePoll=null,stuckPoll=null,stuckChecks=0;
 
 async function api(path,body={},auth=false){
   const headers={"content-type":"application/json"};
@@ -216,7 +235,9 @@ async function verify(){
   const me=await api("/billing/me",{},true);
   if(!me.ok){setToken(null);$("auth").classList.remove("hide");track("auth_required");return}
   if(returnTo){doHandoff();return}
-  $("auth").classList.add("hide");$("connect").classList.remove("hide");$("accountLine").textContent="Signed in as "+me.body.email;track("ready_to_connect");
+  $("auth").classList.add("hide");$("accountLine").textContent="Signed in as "+me.body.email;
+  if(await checkStuck())return;
+  $("connect").classList.remove("hide");track("ready_to_connect");
 }
 async function auth(mode){
   const email=$("email").value.trim(),password=$("password").value;
@@ -259,6 +280,33 @@ async function status(){
     $("connect").classList.add("hide");$("success").classList.remove("hide");
     scheduleHandoff();
   }
+}
+
+// Stuck-setup detection (2026-12-11): already paired but ChatGPT never
+// connected -> show reconnect steps, never offer re-pairing as the fix.
+async function checkStuck(){
+  try{
+    const r=await api("/web/connect/status",{},true);
+    if(!r.ok||!r.body.paired||r.body.used)return false;
+    $("connect").classList.add("hide");$("success").classList.add("hide");$("stuck").classList.remove("hide");
+    if(r.body.stuck){
+      $("stuckTitle").textContent="Almost there — one step left in ChatGPT";
+      $("stuckStatus").textContent="Your computer paired successfully, but ChatGPT has not connected yet. Re-pairing will not fix this.";
+    }
+    track(r.body.stuck?"stuck_shown":"paired_waiting_chatgpt_shown");
+    if(stuckPoll)clearInterval(stuckPoll);
+    stuckChecks=0;
+    stuckPoll=setInterval(async()=>{
+      if(++stuckChecks>40){clearInterval(stuckPoll);stuckPoll=null;return}
+      const q=await api("/web/connect/status",{},true);
+      if(q.ok&&q.body.used){
+        clearInterval(stuckPoll);stuckPoll=null;track("stuck_resolved");
+        $("stuckTitle").textContent="✓ ChatGPT is connected";
+        $("stuckStatus").textContent="Magic Hands is ready. Go back to ChatGPT and ask it to list your computers.";
+      }
+    },15000);
+    return true;
+  }catch{return false}
 }
 function beginPoll(){status();poll=setInterval(status,5000);setTimeout(()=>{if(poll){clearInterval(poll);poll=null}},180000)}
 
@@ -310,6 +358,8 @@ $("connectBtn").onclick=start;
 $("chatgptHandoff").onclick=e=>{e.preventDefault();goChatGPT(false)};
 $("addAndroid").onclick=addAndroid;
 $("skipAndroid").onclick=()=>goChatGPT(false);
+$("stuckChatgpt").onclick=()=>goChatGPT(false);
+$("pairAnother").onclick=()=>{if(stuckPoll){clearInterval(stuckPoll);stuckPoll=null}$("stuck").classList.add("hide");$("connect").classList.remove("hide");track("pair_another_chosen")};
 $("androidLink").onclick=()=>{
   track("android_setup_link_clicked");
   if(phoneDeviceId)api("/web/connect/track",{device_id:phoneDeviceId,event:"android_setup_link_clicked",sid:acq.sid,source:acq.source,platform:"android"},true).catch(()=>{});
