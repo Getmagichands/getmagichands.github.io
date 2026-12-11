@@ -154,7 +154,27 @@ async function bridge(action){
   let d={};try{d=await r.json()}catch(e){}
   return{ok:r.ok,status:r.status,data:d};
 }
+
+// newuser-flow-v1: never Approve/done before a device is paired+ready.
+// No ready device -> download/pair on /connect, preserving this
+// authorization_id; connect page returns here after pairing passes.
+async function ensureDeviceReady(){
+  try{
+    const {data:{session}}=await sb.auth.getSession();
+    const headers={"content-type":"application/json"};const wt=webToken();if(wt)headers.authorization="Bearer "+wt;
+    const body=session?.access_token?{legacy_token:session.access_token}:{};
+    if(!wt&&!session?.access_token)return true; // login first
+    const r=await fetch(API+"/web/connect/status",{method:"POST",headers,body:JSON.stringify(body)});
+    if(!r.ok)return true;
+    const d=await r.json();
+    if(d.ready||d.used)return true;
+    setStatus("Account created. Next: download Magic Hands on your computer and pair it. We will bring you back here to tap Approve.","ok");
+    location.href="/connect?pending_authorization_id="+encodeURIComponent(id);
+    return false;
+  }catch(e){return true}
+}
 async function tryBridge(){
+  if(!(await ensureDeviceReady()))return true;
   let r;try{r=await bridge("details")}catch(e){return false}
   if(!r.ok){
     if(r.data?.error==="account_mismatch"||r.data?.error==="account_already_linked"){
@@ -209,11 +229,12 @@ async function consentProxy(action){
   return{ok:r.ok,status:r.status,data:d};
 }
 async function review(){
+  if(!(await ensureDeviceReady()))return;
   const r=await consentProxy("details");
   if(!r.ok){setStatus(r.data?.error==="account_mismatch"?"That account doesn't match your Magic Hands website account, so nothing was connected. Sign in with the matching account.":"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
   if(r.data.redirect_url){location.href=r.data.redirect_url;return}
   $("#client").textContent=r.data.client?.name||"Your AI assistant";
-  login.hidden=true;details.hidden=false;setStatus("Almost done. Approve the connection below.","ok");
+  login.hidden=true;details.hidden=false;setStatus("Computer paired and ready. Approve the connection below to finish in ChatGPT.","ok");
   const decide=async action=>{setStatus(action==="approve"?"Connecting…":"Cancelling…");
     const x=await consentProxy(action);
     if(!x.ok||!x.data.redirect_url){setStatus("This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}

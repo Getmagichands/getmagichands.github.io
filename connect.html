@@ -43,7 +43,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <main class="wrap">
 <span class="pill">Fast setup</span>
 <h1>Connect <span class="grad">this computer.</span></h1>
-<p class="lead">Create or sign in to your Magic Hands account once. Then Magic Hands connects this computer to that account automatically.</p>
+<p class="lead">Step 1: create your account. Step 2: download Magic Hands on this computer and pair it. Step 3: we send you back to ChatGPT to tap Allow.</p>
 
 <div id="detected" class="card">
   <div class="row">
@@ -64,10 +64,10 @@ button:disabled{opacity:.55;cursor:not-allowed}
 </section>
 
 <section id="connect" class="card hide">
-  <h2>2. Connect this computer</h2>
+  <h2>2. Download Magic Hands on this computer</h2>
   <div id="accountLine" class="status ok"></div>
   <p id="connectExplain" class="muted"></p>
-  <button id="connectBtn" style="width:100%;font-size:18px">Connect this computer</button>
+  <button id="connectBtn" style="width:100%;font-size:18px">Download & pair this computer</button>
   <div id="setup" class="hide">
     <div id="setupStatus" class="status"></div>
     <div id="macPerms" class="hide">
@@ -186,7 +186,7 @@ function renderPlatform(){
   if(!platform){$("detected").classList.add("hide");$("unsupported").classList.remove("hide");$("auth").classList.add("hide");$("connect").classList.add("hide");track("unsupported_device");return}
   $("platform").value=platform;
   $("detectedText").textContent=platformCopy();
-  $("connectExplain").textContent=platform==="windows"?"One click starts the installer download. Open the downloaded file and approve any Windows security prompt.":platform==="macos"?"Magic Hands prepares one setup command. Run it in Terminal, then approve Accessibility and Screen Recording when macOS asks.":"Magic Hands prepares one setup command for this Linux computer. Copy it into Terminal; pairing is automatic after it runs.";
+  $("connectExplain").textContent=platform==="windows"?"Tap the button: the installer downloads. Open MagicHandsSetup.exe, approve any Windows prompt, and keep this page open. When pairing finishes we send you back to ChatGPT to tap Allow.":platform==="macos"?"Magic Hands prepares one setup command. Run it in Terminal, then approve Accessibility and Screen Recording when macOS asks.":"Magic Hands prepares one setup command for this Linux computer. Copy it into Terminal; pairing is automatic after it runs.";
 }
 // One-click authorize handoff (2026-12-10): /authorize links here with
 // ?return_to=<authorize URL> when the user is already signed in on the
@@ -205,6 +205,7 @@ function getReturnTo(){
   }catch{return null}
 }
 const returnTo=getReturnTo();
+const pendingConsent=new URLSearchParams(location.search).get("pending_authorization_id");
 async function doHandoff(){
   if(!returnTo) return;
   track("authorize_handoff_started");
@@ -234,8 +235,12 @@ async function verify(){
   if(!token()){$("auth").classList.remove("hide");track("auth_required");return}
   const me=await api("/billing/me",{},true);
   if(!me.ok){setToken(null);$("auth").classList.remove("hide");track("auth_required");return}
-  if(returnTo){doHandoff();return}
-  $("auth").classList.add("hide");$("accountLine").textContent="Signed in as "+me.body.email;
+  $("auth").classList.add("hide");$("accountLine").textContent="Signed in as "+me.body.email+" — now download Magic Hands below. Do not go back to ChatGPT yet.";
+  const st=await api("/web/connect/status",{},true).catch(()=>null);
+  if(st&&st.ok&&(st.body.ready||st.body.used)){
+    if(pendingConsent){location.href="/oauth-consent?authorization_id="+encodeURIComponent(pendingConsent);return}
+    if(returnTo){doHandoff();return}
+  }
   if(await checkStuck())return;
   $("connect").classList.remove("hide");track("ready_to_connect");
 }
@@ -277,6 +282,8 @@ async function status(){
     $("macPerms").classList.add("hide");
     if(poll)clearInterval(poll);poll=null;track("paired_success");
     api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
+    if(pendingConsent){setSetup("Paired and tested. Returning you to ChatGPT — tap Approve / Allow there.","ok");setTimeout(()=>{location.href="/oauth-consent?authorization_id="+encodeURIComponent(pendingConsent)},900);return}
+    if(returnTo){setSetup("Paired and tested. Returning you to ChatGPT — tap Allow there.","ok");setTimeout(doHandoff,900);return}
     $("connect").classList.add("hide");$("success").classList.remove("hide");
     scheduleHandoff();
   }
@@ -287,7 +294,7 @@ async function status(){
 async function checkStuck(){
   try{
     const r=await api("/web/connect/status",{},true);
-    if(!r.ok||!r.body.paired||r.body.used)return false;
+    if(!r.ok||!r.body.paired||!r.body.ready||r.body.used)return false;
     $("connect").classList.add("hide");$("success").classList.add("hide");$("stuck").classList.remove("hide");
     if(r.body.stuck){
       $("stuckTitle").textContent="Almost there — one step left in ChatGPT";
