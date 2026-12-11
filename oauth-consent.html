@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#05060a"><title>Connect · Magic Hands</title><meta name="description" content="Magic Hands lets ChatGPT or Claude see and use your own computer from anywhere: click, type, fix settings, fill forms, organize files and even code for you."><link rel="canonical" href="https://getmagichands.github.io/oauth-consent"><meta property="og:title" content="Connect · Magic Hands"><meta property="og:description" content="Magic Hands lets ChatGPT or Claude see and use your own computer from anywhere: click, type, fix settings, fill forms, organize files and even code for you."><style>
 :root{--bg:#05060a;--panel:rgba(255,255,255,.04);--line:rgba(255,255,255,.09);--text:#eef0f6;--mute:#9aa1b5;--a:#7c5cff;--b:#22d3ee;--grad:linear-gradient(120deg,#7c5cff 0%,#4f8bff 50%,#22d3ee 100%)}
-*{box-sizing:border-box}html{scroll-behavior:smooth}
+*{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
 body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;-webkit-font-smoothing:antialiased;
 background-image:radial-gradient(900px 500px at 15% -10%,rgba(124,92,255,.22),transparent 60%),radial-gradient(800px 500px at 95% 0%,rgba(34,211,238,.14),transparent 60%);background-attachment:fixed}
 a{color:#a9b8ff;text-decoration:none}a:hover{color:#fff}
@@ -132,10 +132,18 @@ async function detectWebsiteSession(){
     const d=await r.json();return d&&d.email?String(d.email).trim().toLowerCase():null;
   }catch(e){return null}
 }
+async function clearOldSession(){try{await sb.auth.signOut()}catch(e){sbStore.set(null)}}
+function showMatchingFallback(message){
+  login.hidden=false;details.hidden=true;lockEmail(websiteEmail);wireLogin();
+  const c=$("#continue");if(c)c.hidden=true;
+  const sw=$("#switch");if(sw)sw.hidden=true;
+  setStatus(message);
+}
 function lockEmail(email){
   const e=$("#email");e.value=email;e.readOnly=true;
   const n=$("#webnote");if(n){n.hidden=false;n.textContent="You're signed in on the Magic Hands website as "+email+". Connect that same account here — no Google account needed."}
 }
+// mismatch-auto-clear-v1
 // Server bridge: website session -> consent details / approve / deny.
 // The server never sends this page a Supabase session; it checks the
 // account match itself and only acts on the explicit Approve/Deny click.
@@ -150,8 +158,7 @@ async function tryBridge(){
   let r;try{r=await bridge("details")}catch(e){return false}
   if(!r.ok){
     if(r.data?.error==="account_mismatch"||r.data?.error==="account_already_linked"){
-      login.hidden=false;lockEmail(websiteEmail);wireLogin();
-      setStatus("That connection belongs to a different account than your Magic Hands website account ("+websiteEmail+"), so nothing was connected. Sign in with the matching account.","error");
+      showMatchingFallback("We cleared the old sign-in on this page. This connection request was started for a different account, so sign in below as "+websiteEmail+" with an email code or password. If it still will not continue, go back to ChatGPT and tap Connect again so it starts fresh for "+websiteEmail+". Nothing was connected to the wrong account.");
       return true;
     }
     return false; // bridge off/unavailable: fall back to code/password
@@ -211,6 +218,11 @@ function wireLogin(){
   const cont=$("#continue");
   if(cont)cont.onclick=async()=>{setStatus("Checking your Magic Hands sign-in…");
     if(!(await tryBridge()))setStatus("One-tap connect isn't available right now. Use the email code or your password below — same account, same result.","error")};
+  const sw=$("#switch");
+  if(sw)sw.onclick=async()=>{await clearOldSession();details.hidden=true;login.hidden=false;sw.hidden=true;
+    const c=$("#continue");if(c)c.hidden=true;
+    if(websiteEmail)lockEmail(websiteEmail);else{$("#email").value="";$("#email").readOnly=false}
+    setStatus("Old sign-in cleared. Sign in with the account you want to connect. This connection request stays open.");};
   // Email code fallback: verified in this tab, so authorization_id and
   // the website session are never lost to a mail-app browser switch.
   $("#codebtn").onclick=async()=>{
@@ -232,8 +244,8 @@ function wireLogin(){
     if(r.error){setStatus("That code didn't work — it may have expired. Press Email me a code for a new one, or use your password.","error");return}
     const userEmail=r.data.session?.user?.email?String(r.data.session.user.email).trim().toLowerCase():"";
     if(websiteEmail&&userEmail&&userEmail!==websiteEmail){
-      try{await sb.auth.signOut()}catch(e){}
-      setStatus("That account ("+userEmail+") doesn't match your Magic Hands website account ("+websiteEmail+"), so nothing was connected.","error");return}
+      await clearOldSession();
+      showMatchingFallback("We cleared that different sign-in ("+userEmail+"). Sign in as "+websiteEmail+" with an email code or password to finish this same connection request. Nothing was connected to the wrong account.");return}
     if(await recoveryCheck(r.data.session))await review();
   };
 }
@@ -243,14 +255,20 @@ else{
   const {data:{user}}=await sb.auth.getUser();
   const userEmail=user&&user.email?String(user.email).trim().toLowerCase():"";
   if(user&&websiteEmail&&userEmail&&userEmail!==websiteEmail){
-    // Fail closed: wrong account must never reach legacy-link or Approve.
-    try{await sb.auth.signOut()}catch(e){}
-    login.hidden=false;lockEmail(websiteEmail);wireLogin();
-    setStatus("That account ("+userEmail+") doesn't match your Magic Hands website account ("+websiteEmail+"), so nothing was connected. Sign in with the matching account.","error");
+    // Stale old-page session: clear only that session, preserve
+    // authorization_id, then continue for the website account.
+    await clearOldSession();
+    setStatus("Cleared the old sign-in ("+userEmail+"). Continuing as "+websiteEmail+"…");
+    if(!(await tryBridge())){
+      showMatchingFallback("Cleared the old sign-in ("+userEmail+"). One-tap connect is not available right now, so sign in as "+websiteEmail+" with an email code or password to finish this same connection request. Nothing was connected to the wrong account.");
+    }
   }
-  else if(user){const {data:{session}}=await sb.auth.getSession();if(await recoveryCheck(session))await review()}
+  else if(user){
+    const sw=$("#switch");if(sw){sw.hidden=false;sw.textContent="Switch account (signed in as "+userEmail+")";wireLogin()}
+    const {data:{session}}=await sb.auth.getSession();if(await recoveryCheck(session))await review()}
   else if(websiteEmail&&await tryBridge()){/* straight to Approve, no password */}
   else{
+    const sw=$("#switch");if(sw)sw.hidden=true;
     login.hidden=false;
     if(websiteEmail){lockEmail(websiteEmail);$("#continue").hidden=false;
       $("#continue").textContent="Continue as "+websiteEmail}
@@ -258,4 +276,4 @@ else{
     wireLogin();
   }
 }
-</script></head><body><nav class="top"><div class="in"><a class="brand" href="https://getmagichands.github.io/"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V6a1.5 1.5 0 0 1 3 0v4m0-1V4.5a1.5 1.5 0 0 1 3 0V10m0-.5V6a1.5 1.5 0 0 1 3 0v6c0 4-2.5 7-6.5 7S5 16.5 5 13.5V11a1.5 1.5 0 0 1 3 0"/></svg></span>Magic Hands</a><div class="links"><a href="https://getmagichands.github.io/#features">Features</a><a href="https://getmagichands.github.io/uses">Use cases</a><a href="https://getmagichands.github.io/plans">Pricing</a><a href="https://getmagichands.github.io/install">Install</a><a href="https://getmagichands.github.io/account">Account</a><a class="navcta" data-track="click_upgrade_nav" href="https://getmagichands.github.io/plans">Upgrade</a></div></div></nav><main class="doc"><h1>Connect Magic Hands</h1><div id="status" class="status">Loading…</div><div id="login" class="card" hidden><button id="continue" class="big" hidden style="margin-top:0">Continue</button><p id="webnote" class="fine" hidden style="margin:10px 0"></p><label for="email">Email</label><input id="email" type="email" autocomplete="email"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" minlength="8"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="age" type="checkbox" style="width:auto;margin:4px 0 0"><span>New here? I am 18 or older and agree to the <a href="https://getmagichands.github.io/terms" target="_blank">Terms</a>, including the rules against harmful use.</span></label><div class="actions"><button id="signin">Sign in</button><button id="codebtn" class="secondary">Email me a code</button><button id="signup" class="secondary">Create account</button></div><div id="codewrap" hidden><label for="code">Sign-in code from your email</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code"><div class="actions"><button id="verifybtn">Use code</button></div></div></div><div id="details" class="card" hidden><p><strong>App:</strong> <span id="client"></span></p><p>Connecting lets this AI assistant use Magic Hands only for your Magic Hands account and the computers you pair. You can disconnect any time.</p><div class="actions"><button id="approve">Approve connection</button><button id="deny" class="danger">Deny</button></div></div></main><footer><span>© 2026 Magic Hands</span><a href="https://getmagichands.github.io/privacy">Privacy</a><a href="https://getmagichands.github.io/terms">Terms</a><a href="https://getmagichands.github.io/support">Support</a><a href="https://getmagichands.github.io/install">Install</a><a href="https://getmagichands.github.io/uses">Use cases</a></footer><script>(function(){var A="https://magic-hands-public-mcp.vercel.app/api/hit";function h(e){try{fetch(A,{method:"POST",keepalive:true,body:JSON.stringify({p:location.pathname,e:e||"view",r:document.referrer,u:new URLSearchParams(location.search).get("utm_source")})})}catch(x){}}h();document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("[data-track]");if(b)h(b.getAttribute("data-track"))})})();</script></body></html>
+</script></head><body><nav class="top"><div class="in"><a class="brand" href="https://getmagichands.github.io/"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11V6a1.5 1.5 0 0 1 3 0v4m0-1V4.5a1.5 1.5 0 0 1 3 0V10m0-.5V6a1.5 1.5 0 0 1 3 0v6c0 4-2.5 7-6.5 7S5 16.5 5 13.5V11a1.5 1.5 0 0 1 3 0"/></svg></span>Magic Hands</a><div class="links"><a href="https://getmagichands.github.io/#features">Features</a><a href="https://getmagichands.github.io/uses">Use cases</a><a href="https://getmagichands.github.io/plans">Pricing</a><a href="https://getmagichands.github.io/install">Install</a><a href="https://getmagichands.github.io/account">Account</a><a class="navcta" data-track="click_upgrade_nav" href="https://getmagichands.github.io/plans">Upgrade</a></div></div></nav><main class="doc"><h1>Connect Magic Hands</h1><div id="status" class="status">Loading…</div><button id="switch" class="secondary" hidden style="margin-bottom:12px">Switch account</button><div id="login" class="card" hidden><button id="continue" class="big" hidden style="margin-top:0">Continue</button><p id="webnote" class="fine" hidden style="margin:10px 0"></p><label for="email">Email</label><input id="email" type="email" autocomplete="email"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" minlength="8"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="age" type="checkbox" style="width:auto;margin:4px 0 0"><span>New here? I am 18 or older and agree to the <a href="https://getmagichands.github.io/terms" target="_blank">Terms</a>, including the rules against harmful use.</span></label><div class="actions"><button id="signin">Sign in</button><button id="codebtn" class="secondary">Email me a code</button><button id="signup" class="secondary">Create account</button></div><div id="codewrap" hidden><label for="code">Sign-in code from your email</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code"><div class="actions"><button id="verifybtn">Use code</button></div></div></div><div id="details" class="card" hidden><p><strong>App:</strong> <span id="client"></span></p><p>Connecting lets this AI assistant use Magic Hands only for your Magic Hands account and the computers you pair. You can disconnect any time.</p><div class="actions"><button id="approve">Approve connection</button><button id="deny" class="danger">Deny</button></div></div></main><footer><span>© 2026 Magic Hands</span><a href="https://getmagichands.github.io/privacy">Privacy</a><a href="https://getmagichands.github.io/terms">Terms</a><a href="https://getmagichands.github.io/support">Support</a><a href="https://getmagichands.github.io/install">Install</a><a href="https://getmagichands.github.io/uses">Use cases</a></footer><script>(function(){var A="https://magic-hands-public-mcp.vercel.app/api/hit";function h(e){try{fetch(A,{method:"POST",keepalive:true,body:JSON.stringify({p:location.pathname,e:e||"view",r:document.referrer,u:new URLSearchParams(location.search).get("utm_source")})})}catch(x){}}h();document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("[data-track]");if(b)h(b.getAttribute("data-track"))})})();</script></body></html>
