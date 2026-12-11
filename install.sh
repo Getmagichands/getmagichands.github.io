@@ -23,26 +23,9 @@ if [ "$OS" = "Linux" ]; then
   for t in python3 xdotool ffmpeg curl; do command -v "$t" >/dev/null 2>&1 || MISSING="$MISSING $t"; done
   if [ -n "$MISSING" ]; then
     echo "Magic Hands needs:$MISSING"
-    RUN_AS_ROOT=""
-    if [ "$(id -u)" -ne 0 ]; then
-      if command -v sudo >/dev/null 2>&1; then RUN_AS_ROOT="sudo"; else
-        echo "Please install:$MISSING as an administrator, then run this setup again."
-        exit 1
-      fi
-    fi
-    if command -v apt-get >/dev/null 2>&1; then
-      echo "Installing the missing Linux packages..."
-      $RUN_AS_ROOT apt-get update -qq
-      $RUN_AS_ROOT apt-get install -y $MISSING
-    elif command -v dnf >/dev/null 2>&1; then
-      echo "Installing the missing Linux packages..."
-      $RUN_AS_ROOT dnf install -y $MISSING
-    else
-      echo "Install these packages with your system package manager:$MISSING"
-      echo "Then run this same setup command again."
-      exit 1
-    fi
-    for t in python3 xdotool ffmpeg curl; do command -v "$t" >/dev/null 2>&1 || { echo "Still missing $t after installation."; exit 1; }; done
+    echo "Install with: sudo apt install$MISSING   (Fedora: sudo dnf install$MISSING)"
+    echo "Then run this same command again."
+    exit 1
   fi
   if [ "${XDG_SESSION_TYPE:-x11}" = "wayland" ]; then
     echo "Heads up: Magic Hands on Linux needs an X11 (Xorg) session. On Wayland, pick an Xorg session at the login screen."
@@ -137,10 +120,8 @@ elif [ "$OS" = "Darwin" ]; then
     fi
   fi
   echo ""
-  echo "Done! Magic Hands is connected. Opening macOS Accessibility settings now..."
-  ACCESS_URL="x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
-  open "$ACCESS_URL" >/dev/null 2>&1 || open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" >/dev/null 2>&1 || true
-  echo "Turn on the switch next to $NAME. Then return to the Magic Hands setup page for Screen Recording."
+  echo "Done! A Magic Hands window is popping up now."
+  echo "Click Open Settings and turn on the switch next to $NAME. Two quick clicks and you're set."
 
 else
   echo "This script is for Mac and Linux. On Windows, ask your assistant for the Windows installer link."
