@@ -65,14 +65,25 @@ const sb=createClient("https://apkfpnjonodbssujjtdn.supabase.co","sb_publishable
 const $=q=>document.querySelector(q),status=$("#status"),details=$("#details"),login=$("#login");
 const id=new URLSearchParams(location.search).get("authorization_id");
 const setStatus=(t,k="")=>{status.textContent=t;status.className="status "+k};
+const API="https://magic-hands-public-mcp.vercel.app";
+async function relay(action){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session) return {data:null,error:{message:"Please sign in first."}};
+  try{
+    const r=await fetch(API+"/web/consent-relay",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.access_token},body:JSON.stringify({id,action})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) return {data:null,error:{message:j.message||j.msg||j.error_description||j.error||"Something went wrong. Please try again."}};
+    return {data:j,error:null};
+  }catch(e){return {data:null,error:{message:"Could not reach Magic Hands. Check your connection and try again."}}}
+}
 async function review(){
-  const {data,error}=await sb.auth.oauth.getAuthorizationDetails(id);
+  const {data,error}=await relay("details");
   if(error||!data){setStatus((error&&error.message)||"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
   if(!("authorization_id" in data)){location.href=data.redirect_url;return}
   $("#client").textContent=(data.client&&data.client.name)||"Your AI assistant";
   login.hidden=true;details.hidden=false;setStatus("Almost done. Approve the connection below.","ok");
-  $("#approve").onclick=async()=>{setStatus("Connecting…");const {data:r,error:e}=await sb.auth.oauth.approveAuthorization(id);if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
-  $("#deny").onclick=async()=>{setStatus("Cancelling…");const {data:r,error:e}=await sb.auth.oauth.denyAuthorization(id);if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
+  $("#approve").onclick=async()=>{setStatus("Connecting…");const {data:r,error:e}=await relay("approve");if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
+  $("#deny").onclick=async()=>{setStatus("Cancelling…");const {data:r,error:e}=await relay("deny");if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
 }
 if(!id){setStatus("This sign-in link is from an older version. Please reconnect Magic Hands from your AI app.","error")}
 else{
