@@ -1,2 +1,126 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><title>Finish setting up Magic Hands</title><style>body{margin:0;background:#f5f7fb;color:#172033;font:16px/1.6 system-ui,sans-serif}main{max-width:580px;margin:48px auto;padding:24px}a.button{display:inline-block;background:#214bb3;color:white;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600}a{color:#214bb3}li{margin:10px 0}small{color:#536072}</style></head><body><main><a href="https://getmagichands.github.io/">Magic Hands</a><h1>Finish setting up Magic Hands</h1><p>Use the Magic Hands account you already created. Open this page on your own Windows computer.</p><a class="button" href="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=">Open Magic Hands in ChatGPT</a><ol><li>Open Magic Hands in ChatGPT and sign in to your existing account if prompted.</li><li>Ask Magic Hands to connect your Windows computer and open the setup link it provides.</li><li>Open the downloaded installer and review any Windows security prompts. Only approve software you trust.</li><li>Return to ChatGPT and ask Magic Hands to list your connected computers.</li></ol><p>Already have a setup link? <a href="https://getmagichands.github.io/go">Open the setup page</a>.</p><p>Questions or concerns? <a href="mailto:magichandsfounder@gmail.com">Email Magic Hands support</a>.</p><small>This guide uses the existing setup process and does not automatically install software or connect an account.</small></main></body></html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Finish connecting Magic Hands</title>
+<style>
+body{margin:0;background:#f5f7fb;color:#172033;font:16px/1.6 system-ui,sans-serif}
+main{max-width:600px;margin:40px auto;padding:24px}
+.card{background:#fff;border:1px solid #dfe5f0;border-radius:14px;padding:22px;margin:16px 0}
+button,.button{display:inline-block;background:#214bb3;color:#fff;border:0;padding:13px 24px;border-radius:9px;font-size:17px;font-weight:700;cursor:pointer;text-decoration:none}
+button:disabled{opacity:.55;cursor:default}
+li{margin:10px 0} small{color:#536072} .ok{color:#137333;font-weight:700}
+.warn{background:#fff7e0;border-color:#ecd27a} .dev{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef1f7}
+</style></head><body><main>
+<a href="https://getmagichands.github.io/">Magic Hands</a>
+<h1>Finish connecting Magic Hands</h1>
+<p>Sorry about this — a bug on our side blocked the final <b>Approve</b> step when you
+connected Magic Hands to ChatGPT. That bug is fixed. This page finishes the job.</p>
+
+<div class="card warn"><b>Your computer/phone is already paired — please do not
+download or pair it again.</b> Re-pairing is not needed and can make setup slower.
+You only need the last step in ChatGPT, below.</div>
+
+<div class="card" id="claim-card">
+<h2>Your 500 free credits</h2>
+<p id="claim-text">As an apology, claim 500 free credits. No card, nothing to buy,
+and no password needed on this page.</p>
+<button id="claim" disabled>Loading your link…</button>
+<p><small id="claim-note"></small></p>
+</div>
+
+<div class="card">
+<h2>Your paired devices</h2>
+<div id="devices"><small>Checking…</small></div>
+</div>
+
+<div class="card">
+<h2>Last step: connect in ChatGPT</h2>
+<ol>
+<li>Open <a href="https://chatgpt.com/plugins/plugin_asdk_app_6b0a7b4e8e008191ade71b6ae40f1fef?open_in_app=" target="_blank" rel="noopener">Magic Hands in ChatGPT</a>.</li>
+<li>Click <b>Connect</b>, sign in with the same email you used for Magic Hands if asked, then click <b>Approve</b>.</li>
+<li>Ask ChatGPT: <b>“Use Magic Hands to list my devices.”</b></li>
+</ol>
+<p id="conn-status">Waiting for ChatGPT to connect… this page checks automatically.</p>
+</div>
+
+<p><small><b>Privacy, plainly:</b> your personal link only shows this setup status
+and claims your credits — it cannot change your password, email, or billing, and it
+expires. To know whether our fix actually worked, we record when the link was used,
+when ChatGPT first connected, and whether you started using Magic Hands. The email
+also contained a tiny image that tells us if it was opened; some mail apps load
+images automatically, so that signal can be wrong. We never ask for your password
+or a sign-in code by email.</small></p>
+<p><small>Stuck? Reply to the email this link came from — it goes to Joshua, the
+founder — and say which step you reached. Please don't send your password.</small></p>
+</main>
+<script>
+const API="https://magic-hands.sparks-prime-jk.workers.dev";
+const $=id=>document.getElementById(id);
+const frag=new URLSearchParams(location.hash.slice(1));
+let code=frag.get("code")||"";
+if(code) history.replaceState(null,"",location.pathname); // keep code out of history/referrers
+let session=sessionStorage.getItem("mh_recovery_session")||"";
+async function post(path,body){
+  const r=await fetch(API+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  return {s:r.status,b:await r.json().catch(()=>({}))};
+}
+function showDevices(devs){
+  if(!devs||!devs.length){$("devices").innerHTML="<small>No paired device found yet. If you already paired, make sure that computer/phone is on, then refresh. Do not pair again unless support asks you to.</small>";return;}
+  $("devices").innerHTML=devs.map(d=>'<div class="dev"><span>'+(d.platform==="android"?"📱 ":"💻 ")+
+    String(d.name||d.platform).replace(/[<>&"]/g,"")+'</span><span class="'+(d.online?"ok":"")+'">'+
+    (d.online?"Online":"Paired (offline right now)")+"</span></div>").join("");
+}
+async function poll(){
+  if(!session) return;
+  const {s,b}=await post("/recovery/status",{session});
+  if(s!==200){$("conn-status").textContent="This status link expired. Your credits and pairing are unaffected — just do the ChatGPT steps above.";return;}
+  showDevices(b.devices);
+  if(b.using_3plus) $("conn-status").innerHTML='<span class="ok">✅ You\'re connected and using Magic Hands. All done — thank you for giving us another shot.</span>';
+  else if(b.reconnected) $("conn-status").innerHTML='<span class="ok">✅ ChatGPT connected.</span> Now ask it: “Use Magic Hands to list my devices.”';
+  else setTimeout(poll,5000);
+}
+(async()=>{
+  if(session){ // already claimed in this tab
+    $("claim").disabled=true;$("claim").textContent="Credits claimed ✓";
+    $("claim-note").textContent="Your 500 free credits are on your account.";
+    poll();return;
+  }
+  if(!code){
+    $("claim").textContent="This link is missing its code";
+    $("claim-note").textContent="Open the personal link from your email exactly as sent. If it still fails, reply to that email.";
+    $("devices").innerHTML="<small>Open your personal email link to see your devices.</small>";
+    return;
+  }
+  const {s,b}=await post("/recovery/seen",{code});
+  if(s!==200){
+    $("claim").textContent=b.error==="code_expired"?"This link has expired":"This link didn't work";
+    $("claim-note").textContent="Reply to the email it came from and we'll sort it out. Your pairing is unaffected.";
+    $("devices").innerHTML="<small>Couldn't load device status from this link.</small>";
+    return;
+  }
+  showDevices(b.devices);
+  if(b.already_claimed){
+    $("claim").textContent="Credits already claimed ✓";
+    $("claim-note").textContent="This link was already used, so the 500 credits are already on the account. Just do the ChatGPT steps below.";
+    return;
+  }
+  $("claim").disabled=false;$("claim").textContent="Claim my 500 free credits";
+  $("claim").onclick=async()=>{
+    $("claim").disabled=true;$("claim").textContent="Claiming…";
+    const r=await post("/recovery/claim",{code});
+    if(r.s===200){
+      session=r.b.session;sessionStorage.setItem("mh_recovery_session",session);code="";
+      $("claim").textContent="Credits claimed ✓";
+      $("claim-note").textContent="500 free credits added"+(r.b.credits_remaining!=null?" — you now have "+r.b.credits_remaining+" credits.":".");
+      showDevices(r.b.devices);poll();
+    }else{
+      $("claim").textContent=r.b.error==="code_already_used"?"Credits already claimed ✓":"Something went wrong";
+      $("claim-note").textContent=r.b.error==="code_already_used"
+        ?"This link was already used, so the credits are already on the account. Just do the ChatGPT steps below."
+        :"Please try once more, or reply to the email and we'll fix it.";
+      if(r.b.error!=="code_already_used")$("claim").disabled=false;
+    }
+  };
+})();
+</script></body></html>
