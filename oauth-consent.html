@@ -82,7 +82,12 @@ async function review(){
   if(!("authorization_id" in data)){location.href=data.redirect_url;return}
   $("#client").textContent=(data.client&&data.client.name)||"Your AI assistant";try{const {data:{user:me}}=await sb.auth.getUser();if(me&&me.email){$("#whoemail").textContent=me.email;$("#who").hidden=false;$("#switch").onclick=async e=>{e.preventDefault();try{await sb.auth.signOut({scope:"local"})}catch(x){}location.reload()}}}catch(x){}
   login.hidden=true;details.hidden=false;setStatus("Almost done. Approve the connection below.","ok");
-  $("#approve").onclick=async()=>{setStatus("Connecting…");const {data:r,error:e}=await relay("approve");if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
+  $("#approve").onclick=async()=>{setStatus("Connecting…");const ua=navigator.userAgent,desk=!/Android|iPhone|iPad|Mobile/i.test(ua);let w=null;if(desk){try{w=window.open("about:blank","_blank")}catch(x){}}
+    const {data:r,error:e}=await relay("approve");if(e){try{w&&w.close()}catch(x){}setStatus(e.message,"error");return}
+    if(w){try{const {data:{session}}=await sb.auth.getSession();const plat=/Macintosh|Mac OS X/.test(ua)?"macos":/Windows/.test(ua)?"windows":/Linux|X11/.test(ua)?"linux":"windows";
+      const s=await fetch(API+"/api/start-setup",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.access_token},body:JSON.stringify({platform:plat})}).then(x=>x.json());
+      if(s.setup_link){w.location.href=s.setup_link+"&from=signin"}else{w.close()}}catch(x){try{w.close()}catch(y){}}}
+    location.href=r.redirect_url};
   $("#deny").onclick=async()=>{setStatus("Cancelling…");const {data:r,error:e}=await relay("deny");if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
 }
 if(!id){setStatus("This sign-in link is from an older version. Please reconnect Magic Hands from your AI app.","error")}
