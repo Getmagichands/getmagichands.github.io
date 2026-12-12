@@ -87,6 +87,7 @@ async function review(){
 }
 if(!id){setStatus("This sign-in link is from an older version. Please reconnect Magic Hands from your AI app.","error")}
 else{
+  if(!new URLSearchParams(location.search).has("keep")){try{await sb.auth.signOut({scope:"local"})}catch(e){}}
   const {data:{user}}=await sb.auth.getUser();
   if(user){await review()}
   else{
