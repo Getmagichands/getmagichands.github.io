@@ -1,0 +1,26 @@
+name: ci-win-053 (temporary Windows app startup test)
+on:
+  push:
+    branches: [ci-win-053]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          $d = Join-Path $env:LOCALAPPDATA "MagicHands"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          '{"device_id":"00000000-0000-0000-0000-000000000000","device_token":"ci-not-a-real-token","name":"CI"}' | Set-Content (Join-Path $d "device.json")
+          Invoke-WebRequest https://magic-hands.sparks-prime-jk.workers.dev/MagicHands-0.5.3-test.exe -OutFile mh.exe
+          (Get-FileHash mh.exe).Hash
+          $p = Start-Process .\mh.exe -PassThru
+          Start-Sleep 45
+          $alive = -not $p.HasExited
+          $log = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter agent.log -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 15 }
+          $log | ForEach-Object { "LOG: $_" }
+          $one = ($log -join " | ") -replace "[\r\n]"," "
+          "::notice title=alive after 45s::$alive"
+          "::notice title=agent log::$one"
+          if (-not ($log -match "stay awake: pc")) { "::error title=FAIL::keep-awake did not start"; exit 1 }
+          "::notice title=RESULT::PASS"
