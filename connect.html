@@ -77,6 +77,13 @@ button:disabled{opacity:.55;cursor:not-allowed}
       </div>
       <p class="muted">Turn Magic Hands on in both. Apple requires you to approve these switches yourself.</p>
     </div>
+    <div id="windowsStore" class="hide">
+      <p><strong>1.</strong> Install Magic Hands from the Microsoft Store.</p>
+      <div class="row"><a id="storeOpen" class="button" href="ms-windows-store://pdp/?productid=9NRWZF44XCLV">Open Microsoft Store</a><a class="button secondary" href="https://apps.microsoft.com/detail/9NRWZF44XCLV" target="_blank" rel="noopener noreferrer">Store in browser</a></div>
+      <p><strong>2.</strong> When installation finishes, return to this tab. We will try to open Magic Hands to connect this PC. If your browser asks, choose Open Magic Hands.</p>
+      <a id="storePair" class="button" href="#">Connect this PC</a>
+      <p class="tiny">If the Store cannot be used, the original direct installer is still available below.</p>
+    </div>
     <a id="downloadAgain" class="button secondary hide" href="#">Download installer again</a>
     <div id="terminalBox" class="hide">
       <code id="command" class="code"></code>
@@ -186,7 +193,9 @@ function renderPlatform(){
   if(!platform){$("detected").classList.add("hide");$("unsupported").classList.remove("hide");$("auth").classList.add("hide");$("connect").classList.add("hide");track("unsupported_device");return}
   $("platform").value=platform;
   $("detectedText").textContent=platformCopy();
-  $("connectExplain").textContent=platform==="windows"?"Tap the button: the installer downloads. Open MagicHandsSetup.exe, approve any Windows prompt, and keep this page open. When pairing finishes we send you back to ChatGPT to tap Allow.":platform==="macos"?"Magic Hands prepares one setup command. Run it in Terminal, then approve Accessibility and Screen Recording when macOS asks.":"Magic Hands prepares one setup command for this Linux computer. Copy it into Terminal; pairing is automatic after it runs.";
+  $("connectBtn").textContent=platform==="windows"?"Open Microsoft Store & connect this PC":"Download & pair this computer";
+  $("signup").textContent=platform==="windows"&&detect()==="windows"?"Create account & connect this PC":"Create account & continue";
+  $("connectExplain").textContent=platform==="windows"?"Install Magic Hands from Microsoft Store. Return here after installation so we can connect this PC and send you back to ChatGPT. The original installer is available as a fallback.":platform==="macos"?"Magic Hands prepares one setup command. Run it in Terminal, then approve Accessibility and Screen Recording when macOS asks.":"Magic Hands prepares one setup command for this Linux computer. Copy it into Terminal; pairing is automatic after it runs.";
 }
 // One-click authorize handoff (2026-12-10): /authorize links here with
 // ?return_to=<authorize URL> when the user is already signed in on the
@@ -251,17 +260,76 @@ async function auth(mode){
   const r=await api("/web/"+mode,{email,password,age18:mode==="signup",optin:$("optin").checked,source:acq.source,sid:acq.sid});
   if(!r.ok||!r.body.token){setAuth(r.body.error||"Could not sign in.","error");track("auth_failed",{mode});return}
   setToken(r.body.token);track(mode==="signup"?"account_created":"signed_in");await verify();
+  if(mode==="signup"&&detect()==="windows"&&platform==="windows"&&!$("connect").classList.contains("hide")&&!$("connectBtn").disabled)await start();
+}
+let stopWindowsSetup=null;
+function prepareWindowsStore(body){
+  const panel=$("windowsStore"), pair=$("storePair"), store=$("storeOpen"), fallback=$("downloadAgain");
+  if(stopWindowsSetup)stopWindowsSetup();
+  panel.classList.add("hide");
+  fallback.onclick=null;
+  let download, credential;
+  try {
+    download=new URL(body.download_url,W);
+    if(download.protocol!=="https:"||download.username||download.password||!AUTH_HOSTS.includes(download.hostname))throw Error("Invalid setup URL");
+    credential=download.searchParams.get("pairing_code")||body.pairing_code;
+  } catch { credential=null; download=null; }
+  if(!download){
+    setSetup("Could not prepare a secure setup link. Try again.","error");
+    $("connectBtn").disabled=false;
+    return false;
+  }
+  fallback.href=download.href;
+  fallback.textContent="Download original installer instead";
+  fallback.classList.remove("hide");
+  const ensurePoll=()=>{if(!poll)beginPoll()};
+  fallback.onclick=()=>{setSetup("Open the downloaded installer, then return here to finish connecting.","ok");ensurePoll()};
+  if(typeof credential!=="string"||!credential.trim()||credential.length>512){
+    setSetup("Store pairing is unavailable for this setup link. You can use the original installer below, or ask for a new setup link.","error");
+    return false;
+  }
+  pair.href="magichands:pair?code="+encodeURIComponent(credential);
+  panel.classList.remove("hide");
+  let armed=false,left=false,attempted=false,armedAt=0,finished=false;
+  const arm=()=>{if(finished)return;armed=true;left=false;armedAt=Date.now()};
+  const away=()=>{if(armed&&!finished)left=true};
+  const resume=()=>{
+    if(finished||!armed||!left||document.hidden||attempted||Date.now()-armedAt<2000)return;
+    attempted=true;
+    setSetup("Opening Magic Hands. If asked, choose Open Magic Hands. You can also click Connect this PC.","ok");
+    ensurePoll();
+    try{location.assign(pair.href)}catch{}
+  };
+  const visibility=()=>{if(document.hidden)away();else resume()};
+  store.onclick=arm;
+  pair.onclick=()=>{attempted=true;setSetup("Waiting for this PC to connect. If asked, choose Open Magic Hands.","ok");ensurePoll()};
+  window.addEventListener("blur",away);
+  window.addEventListener("focus",resume);
+  document.addEventListener("visibilitychange",visibility);
+  stopWindowsSetup=()=>{
+    finished=true;armed=false;
+    window.removeEventListener("blur",away);
+    window.removeEventListener("focus",resume);
+    document.removeEventListener("visibilitychange",visibility);
+    pair.removeAttribute("href");pair.onclick=null;store.onclick=null;fallback.onclick=null;
+    fallback.removeAttribute("href");panel.classList.add("hide");
+    stopWindowsSetup=null;
+  };
+  setSetup("Choose Install in Microsoft Store, then return here to connect this PC.","ok");
+  arm();
+  try{location.assign(store.href)}catch{}
+  return true;
 }
 async function start(){
+  if($("connectBtn").disabled)return;
   platform=$("platform").value;renderPlatform();$("connectBtn").disabled=true;$("setup").classList.remove("hide");setSetup("Preparing this "+platformCopy()+"…");track("connect_clicked");
   const r=await api("/web/connect/start",{platform,source:acq.source,sid:acq.sid},true);
   if(!r.ok){setSetup(r.body.error||"Could not start setup.","error");$("connectBtn").disabled=false;track("connect_start_failed");return}
   deviceId=r.body.device_id;track("pairing_created");
   if(platform==="windows"){
-    setSetup("Your installer is downloading. Open MagicHandsSetup…exe when it finishes.","ok");
-    $("downloadAgain").href=r.body.download_url;$("downloadAgain").classList.remove("hide");
     api("/web/connect/track",{device_id:deviceId,event:"installer_offered",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
-    location.href=r.body.download_url;
+    prepareWindowsStore(r.body);
+    return;
   }else{
     $("terminalBox").classList.remove("hide");$("command").textContent=r.body.install_command;
     setSetup("Setup command is ready. Copy it into Terminal.","ok");
@@ -279,6 +347,7 @@ async function status(){
     return;
   }
   if(r.ok&&r.body.ready){
+    if(platform==="windows"&&stopWindowsSetup)stopWindowsSetup();
     $("macPerms").classList.add("hide");
     if(poll)clearInterval(poll);poll=null;track("paired_success");
     api("/web/connect/track",{device_id:deviceId,event:"paired_confirmed",sid:acq.sid,source:acq.source,platform},true).catch(()=>{});
