@@ -251,7 +251,7 @@ async function verify(){
     if(returnTo){doHandoff();return}
   }
   if(await checkStuck())return;
-  $("connect").classList.remove("hide");track("ready_to_connect");
+  $("connect").classList.remove("hide");track("ready_to_connect");return true;
 }
 async function auth(mode){
   const email=$("email").value.trim(),password=$("password").value;
@@ -259,8 +259,8 @@ async function auth(mode){
   setAuth(mode==="signup"?"Creating account…":"Signing in…");
   const r=await api("/web/"+mode,{email,password,age18:mode==="signup",optin:$("optin").checked,source:acq.source,sid:acq.sid});
   if(!r.ok||!r.body.token){setAuth(r.body.error||"Could not sign in.","error");track("auth_failed",{mode});return}
-  setToken(r.body.token);track(mode==="signup"?"account_created":"signed_in");await verify();
-  if(mode==="signup"&&detect()==="windows"&&platform==="windows"&&!$("connect").classList.contains("hide")&&!$("connectBtn").disabled)await start();
+  setToken(r.body.token);track(mode==="signup"?"account_created":"signed_in");const needsSetup=await verify();
+  if(needsSetup&&mode==="signup"&&detect()==="windows"&&platform==="windows"&&!$("connect").classList.contains("hide")&&!$("connectBtn").disabled)await start();
 }
 let stopWindowsSetup=null;
 function prepareWindowsStore(body){
@@ -270,8 +270,9 @@ function prepareWindowsStore(body){
   fallback.onclick=null;
   let download, credential;
   try {
+    if(typeof body.download_url!=="string"||!body.download_url)throw Error("Missing setup URL");
     download=new URL(body.download_url,W);
-    if(download.protocol!=="https:"||download.username||download.password||!AUTH_HOSTS.includes(download.hostname))throw Error("Invalid setup URL");
+    if(download.protocol!=="https:"||download.username||download.password||![...AUTH_HOSTS,"getmagichands.github.io"].includes(download.hostname))throw Error("Invalid setup URL");
     credential=download.searchParams.get("pairing_code")||body.pairing_code;
   } catch { credential=null; download=null; }
   if(!download){
