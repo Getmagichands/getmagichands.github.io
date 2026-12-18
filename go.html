@@ -75,6 +75,11 @@ addEventListener("DOMContentLoaded",()=>{const f=document.getElementById("f"),c=
   if(pairing){
     const panel=document.getElementById("store");
     document.getElementById("plink").href="magichands:pair?code="+encodeURIComponent(pairing);
+    /* Dec 18 fix: copy a fresh setup link for the new Store app (0.6.2+) to pick up by itself, and show a hint after Connect. */
+    {const link="magichands:pair?code="+encodeURIComponent(pairing)+"&t="+Math.floor(Date.now()/1000);
+     const sb=document.getElementById("sbtn");if(sb)sb.addEventListener("click",()=>{try{navigator.clipboard.writeText(link).catch(()=>{})}catch(e){}});
+     const pl=document.getElementById("plink");if(pl)pl.addEventListener("click",()=>{let h=document.getElementById("plhint");if(!h){h=document.createElement("p");h.id="plhint";h.style.cssText="font-size:1.15em;font-weight:600;margin:8px 0";pl.insertAdjacentElement("afterend",h);}
+       h.textContent="Look at the top of your browser for a pop-up that says \u201cOpen Magic Hands?\u201d and click Open. Nothing happening? The Store may still be installing. Wait until it says Installed, then click Connect this PC again.";});}
     const fallback=document.getElementById("sdl");
     fallback.href=j.download_url;
     fallback.onclick=ev=>{
