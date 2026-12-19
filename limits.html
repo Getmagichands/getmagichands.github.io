@@ -75,8 +75,10 @@ main.limits{max-width:860px;padding-top:clamp(28px,6vw,66px)}
 .limits .more p{margin:8px 0 14px}
 nav.top .links a:not(.navcta){display:block}
 @media(max-width:600px){.limits dl div{grid-template-columns:1fr;gap:4px}nav.top .in{gap:10px;padding:14px;flex-wrap:wrap}nav.top .links{gap:12px}.brand{font-size:16px}.limits .card{padding:18px 18px 4px}}
+nav.top .links .navcta{white-space:nowrap}
+@media(max-width:430px){nav.top .links a[href="/account"]{display:none}nav.top .links .navcta{padding:9px 13px}}
 </style></head><body>
-<nav class="top"><div class="in"><a class="brand" href="https://getmagichands.github.io/"><img class="mark" src="https://getmagichands.github.io/logo-64.png" alt="" width="28" height="28" style="background:none;box-shadow:none;object-fit:cover">Magic Hands</a><div class="links"><a href="/plans">Pricing</a><a href="/account">Account</a></div></div></nav>
+<nav class="top"><div class="in"><a class="brand" href="https://getmagichands.github.io/"><img class="mark" src="https://getmagichands.github.io/logo-64.png" alt="" width="28" height="28" style="background:none;box-shadow:none;object-fit:cover">Magic Hands</a><div class="links"><a href="/account">Account</a><a class="navcta" href="/plans#benefits" aria-label="Upgrade options. View plan benefits and pricing.">Upgrade options</a></div></div></nav>
 <main class="limits">
 <h1>How <span class="grad">actions</span> work</h1>
 <p class="intro">Screen, coding and Android actions have separate balances. If you reach one limit, you can still use any actions left in the other categories.</p>
