@@ -72,7 +72,7 @@ if(mode==="signup"&&!document.querySelector("#age18").checked){setStatus("To cre
 setStatus(mode==="signup"?"Creating account…":"Signing in…");
 const r=await post("/web/"+mode,{email,password,age18:mode==="signup",optin:!!(document.querySelector("#optin")||{}).checked});
 if(!r.ok||!r.body.token){setStatus(r.body.error||"Something went wrong. Try again.","error");return}
-setTok(r.body.token);location.href=safeRedirect};
+setTok(r.body.token);if(mode==="signup"&&!requested){try{const ua=navigator.userAgent;const plat=/Android|iPhone|iPad|iPod/i.test(ua)?null:/Windows/i.test(ua)?"windows":/Macintosh|Mac OS X/i.test(ua)?"macos":/Linux|X11/i.test(ua)?"linux":null;if(plat){setStatus("Account created. Opening setup…");const s=await post("/api/start-setup",{platform:plat},true);const link=s.ok&&s.body&&s.body.setup_link;if(link&&/^https:\/\//.test(link)){location.href=link+(link.includes("?")?"&":"?")+"utm_source=site_signup";return}}}catch(e){}}location.href=safeRedirect};
 document.querySelector("#signin").onclick=()=>go("login");
 document.querySelector("#signup").onclick=()=>go("signup");
 document.querySelector("#password").addEventListener("keydown",e=>{if(e.key==="Enter")go("login")});
