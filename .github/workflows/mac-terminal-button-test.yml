@@ -1,0 +1,59 @@
+name: Mac Terminal button test
+# Side-branch test only. Checks which links open Terminal, and whether a person can paste right away.
+on:
+  push:
+    branches-ignore: [main]
+permissions:
+  contents: write
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Try each link
+        run: |
+          set +e
+          OUT="results/${{ matrix.os }}"; mkdir -p "$OUT"; R="$OUT/result.txt"; sw_vers > "$R"
+          try() {
+            NAME="$1"; URL="$2"; KEYS="$3"
+            pkill -x Terminal; sleep 3; rm -f /tmp/mh_ok
+            printf 'echo MH_PASTED > /tmp/mh_ok' | pbcopy
+            echo "=== $NAME  $URL  extra=$KEYS" >> "$R"
+            open "$URL" >> "$R" 2>&1; echo "open exit $?" >> "$R"; sleep 7
+            osascript -e 'tell application "Terminal" to get {count of windows, busy of tabs of windows, processes of tabs of windows}' >> "$R" 2>&1
+            screencapture -x "$OUT/$NAME-1-opened.png"
+            if [ "$KEYS" = "newwin" ]; then osascript -e 'tell application "System Events" to keystroke "n" using command down' >> "$R" 2>&1; sleep 3; fi
+            osascript -e 'tell application "System Events" to keystroke "v" using command down' >> "$R" 2>&1; sleep 2
+            osascript -e 'tell application "System Events" to key code 36' >> "$R" 2>&1; sleep 3
+            screencapture -x "$OUT/$NAME-2-pasted.png"
+            if [ -f /tmp/mh_ok ]; then echo "PASTE WORKED" >> "$R"; else echo "paste did not run" >> "$R"; fi
+          }
+          try manpage "x-man-page://ls" ""
+          try manpage_newwindow "x-man-page://ls" newwin
+          try manpage_empty "x-man-page://" ""
+          try ssh_empty "ssh://" ""
+          try telnet_empty "telnet://" ""
+          pkill -x Terminal; sleep 3; rm -f /tmp/mh_ok
+          echo "=== control: plain Terminal" >> "$R"
+          printf 'echo MH_PASTED > /tmp/mh_ok' | pbcopy; open -a Terminal; sleep 7
+          osascript -e 'tell application "System Events" to keystroke "v" using command down' >> "$R" 2>&1; sleep 2
+          osascript -e 'tell application "System Events" to key code 36' >> "$R" 2>&1; sleep 3
+          screencapture -x "$OUT/control.png"; [ -f /tmp/mh_ok ] && echo "PASTE WORKED" >> "$R" || echo "paste did not run" >> "$R"
+          pkill -x Terminal; sleep 2
+          echo "=== from Safari, clicking a real button" >> "$R"
+          printf '<body style="margin:0"><a id="a" href="x-man-page://ls" style="position:fixed;inset:0;font-size:90px;background:#7c5cff;color:#fff">Open Terminal</a>' > /tmp/t.html
+          open -a Safari /tmp/t.html; sleep 9
+          osascript -e 'tell application "System Events" to click at {600, 500}' >> "$R" 2>&1; sleep 5
+          screencapture -x "$OUT/safari-click.png"; pgrep -x Terminal > /dev/null && echo "Terminal running after click" >> "$R" || echo "Terminal not running yet (Safari may be asking)" >> "$R"
+          cat "$R"; exit 0
+      - name: Save results to this side branch
+        run: |
+          git config user.name "Magic Hands"; git config user.email "magichandsfounder@gmail.com"
+          for f in results/*/*.png; do sips -Z 1000 "$f" > /dev/null; done
+          git add results && git commit -qm "Mac test results ${{ matrix.os }}" && git pull -q --rebase && git push -q
