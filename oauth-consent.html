@@ -66,6 +66,9 @@ const $=q=>document.querySelector(q),status=$("#status"),details=$("#details"),l
 const id=new URLSearchParams(location.search).get("authorization_id");
 const setStatus=(t,k="")=>{status.textContent=t;status.className="status "+k};
 const API="https://magic-hands-public-mcp.vercel.app";
+const VID=Math.random().toString(36).slice(2,10);
+const T=(e,c="")=>{try{fetch(API+"/api/hit",{method:"POST",keepalive:true,body:JSON.stringify({p:"/oauth-consent",e,r:document.referrer,u:"v-"+VID+(c?"-"+c:"")})}).catch(()=>{})}catch(x){}};
+addEventListener("error",()=>T("consent_js_error"));addEventListener("pagehide",()=>T("consent_page_closed"));
 async function relay(action){
   const {data:{session}}=await sb.auth.getSession();
   if(!session) return {data:null,error:{message:"Please sign in first."}};
@@ -78,33 +81,33 @@ async function relay(action){
 }
 async function review(){
   const {data,error}=await relay("details");
-  if(error||!data){setStatus((error&&error.message)||"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
+  if(error||!data){T("consent_link_expired");setStatus((error&&error.message)||"This sign-in link expired. Please reconnect Magic Hands from your AI app.","error");return}
   if(!("authorization_id" in data)){location.href=data.redirect_url;return}
   $("#client").textContent=(data.client&&data.client.name)||"Your AI assistant";try{const {data:{user:me}}=await sb.auth.getUser();if(me&&me.email){$("#whoemail").textContent=me.email;$("#who").hidden=false;$("#switch").onclick=async e=>{e.preventDefault();try{await sb.auth.signOut({scope:"local"})}catch(x){}location.reload()}}}catch(x){}
-  login.hidden=true;details.hidden=false;setStatus("Almost done. Approve the connection below.","ok");
-  $("#approve").onclick=async()=>{setStatus("Connecting…");const ua=navigator.userAgent,desk=!/Android|iPhone|iPad|Mobile/i.test(ua);let w=null;if(desk){try{w=window.open("about:blank","_blank")}catch(x){}}
-    const {data:r,error:e}=await relay("approve");if(e){try{w&&w.close()}catch(x){}setStatus(e.message,"error");return}
+  login.hidden=true;details.hidden=false;setStatus("Almost done. Approve the connection below.","ok");T("consent_approve_shown");
+  $("#approve").onclick=async()=>{T("consent_approve_click");setStatus("Connecting…");const ua=navigator.userAgent,desk=!/Android|iPhone|iPad|Mobile/i.test(ua);let w=null;if(desk){try{/* Dec 21: setup opens in its own window beside this one. A new tab hid ChatGPT, which then stalled before it finished linking. */const sc=screen,aw=sc.availWidth,al=sc.availLeft||0,pw=Math.min(760,Math.round(aw*.5)),small=outerWidth<aw*.75,onRight=screenX+outerWidth/2>al+aw/2;w=window.open("about:blank","_blank","popup=yes,width="+pw+",height="+sc.availHeight+",left="+(small&&onRight?al:al+aw-pw)+",top="+(sc.availTop||0))}catch(x){}}
+    if(desk)T(w?"consent_window_opened":"consent_window_blocked");const {data:r,error:e}=await relay("approve");if(e){T("consent_approve_failed");try{w&&w.close()}catch(x){}setStatus(e.message,"error");return}
     if(w){try{const {data:{session}}=await sb.auth.getSession();const plat=/Macintosh|Mac OS X/.test(ua)?"macos":/Windows/.test(ua)?"windows":/Linux|X11/.test(ua)?"linux":"windows";
       const s=await fetch(API+"/api/start-setup",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+session.access_token},body:JSON.stringify({platform:plat})}).then(x=>x.json());
-      if(s.setup_link){w.location.href=s.setup_link+"&from=signin"}else{w.close()}}catch(x){try{w.close()}catch(y){}}}
-    location.href=r.redirect_url};
-  $("#deny").onclick=async()=>{setStatus("Cancelling…");const {data:r,error:e}=await relay("deny");if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
+      if(s.setup_link){T("consent_setup_opened",s.code);w.location.href=s.setup_link+"&from=signin"}else{T(s.has_computer?"consent_has_computer":"consent_setup_failed");w.close()}}catch(x){T("consent_setup_failed");try{w.close()}catch(y){}}}
+    T("consent_sent_to_ai");location.href=r.redirect_url};
+  $("#deny").onclick=async()=>{T("consent_deny_click");setStatus("Cancelling…");const {data:r,error:e}=await relay("deny");if(e){setStatus(e.message,"error");return}location.href=r.redirect_url};
 }
 if(!id){setStatus("This sign-in link is from an older version. Please reconnect Magic Hands from your AI app.","error")}
 else{
   const {data:{user}}=await sb.auth.getUser();
   if(user){await review()}
   else{
-    login.hidden=false;setStatus("Sign in to connect Magic Hands to your AI app.");
-    const go=async mode=>{
+    login.hidden=false;T("consent_login_shown");setStatus("Sign in to connect Magic Hands to your AI app.");
+    const go=async mode=>{T("consent_"+mode+"_click");
       const email=$("#email").value.trim().toLowerCase(),password=$("#pw").value;
-      if(!email||password.length<8){setStatus("Enter your email and a password of at least 8 characters.","error");return}
-      if(mode==="signup"&&!$("#age").checked){setStatus("To create an account, please confirm you are 18 or older and agree to the Terms.","error");return}
+      if(!email||password.length<8){T("consent_bad_input");setStatus("Enter your email and a password of at least 8 characters.","error");return}
+      if(mode==="signup"&&!$("#age").checked){T("consent_age_missing");setStatus("To create an account, please confirm you are 18 or older and agree to the Terms.","error");return}
       setStatus(mode==="signup"?"Creating your account…":"Signing in…");
       const r=mode==="signup"?await sb.auth.signUp({email,password,options:{emailRedirectTo:location.href,data:{age_18_confirmed:true}}}):await sb.auth.signInWithPassword({email,password});
-      if(r.error){setStatus(r.error.message,"error");return}
-      if(!r.data.session){setStatus("Check your email and tap the confirmation link, then you'll come right back here.","ok");return}
-      await review();
+      if(r.error){T("consent_"+mode+"_failed");setStatus(r.error.message,"error");return}
+      if(!r.data.session){T("consent_email_confirm");setStatus("Check your email and tap the confirmation link, then you'll come right back here.","ok");return}
+      T("consent_"+mode+"_ok");await review();
     };
     $("#signin").onclick=()=>go("signin");$("#signup").onclick=()=>go("signup");
   }
