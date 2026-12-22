@@ -1,0 +1,52 @@
+name: win-app-steps-test
+on:
+  push:
+    paths: ['.github/workflows/win-app-steps-test.yml']
+permissions:
+  contents: write
+jobs:
+  steps:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Walk through every setup step
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $wsh = New-Object -ComObject WScript.Shell
+          New-Item -ItemType Directory -Force out, app | Out-Null
+          Copy-Item MagicHands064.exe app\MagicHands.exe
+          $exe = (Resolve-Path app\MagicHands.exe).Path
+          $script:out = @()
+          function Say($t) { Write-Output $t; $script:out += "$t" }
+          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\out\$n.png") }
+          function Press($key) { for ($n = 0; $n -lt 30; $n++) { if ($wsh.AppActivate('Magic Hands')) { Start-Sleep -Milliseconds 700; $wsh.SendKeys($key); Start-Sleep 1; return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          function Go($name, $clip, $keys) {
+            if ($clip) { Set-Clipboard -Value $clip } else { Set-Clipboard -Value 'hello' }
+            $sw = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; Start-Sleep 5; Shot $name
+            foreach ($k in $keys) { $ok = Press $k; Say "$name pressed $k found=$ok" }
+            $done = $p.WaitForExit(15000); Say "$name closed=$done code=$($p.ExitCode) seconds=$([math]::Round($sw.Elapsed.TotalSeconds,1))"
+          }
+          $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+          $fake = 'FAKEPAIRCODE_abcdefghijklmnop'
+          Go '1_no_link' $null @('{ENTER}')
+          Go '2_old_link' "magichands:pair?code=$fake&t=$($now-2400)" @('{ENTER}')
+          Go '3_says_no' "magichands:pair?code=$fake&t=$now" @('n', '{ENTER}')
+          Go '4_dead_link' "magichands:pair?code=$fake&t=$now" @('y', '{ENTER}')
+          $r = Invoke-RestMethod -Method Post -Uri 'https://magic-hands.sparks-prime-jk.workers.dev/api/go' -ContentType 'application/json' -Body '{"code":"FFJ8BN","os":"windows"}'
+          $code = [regex]::Match($r.download_url, 'pairing_code=([A-Za-z0-9_-]+)').Groups[1].Value
+          if ($code) { Write-Output "::add-mask::$code"; $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(); Go '5_connects' "magichands:pair?code=$code&t=$now" @('y'); Start-Sleep 8; Shot '5b_after'; Say "device.json saved=$(Test-Path "$env:LOCALAPPDATA\MagicHandsStore\device.json")"; Say "agent running=$([bool](Get-Process MagicHands -ErrorAction SilentlyContinue))" } else { Say 'no real code' }
+          Start-Process $exe; Start-Sleep 6; Say "6 opened again after connecting"
+          $id = Get-Content "$env:LOCALAPPDATA\MagicHandsStore\setup_id" -ErrorAction SilentlyContinue; Say "install number=$id"
+          Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force
+          $script:out | Set-Content out\result.txt
+      - name: Save results
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "Magic Hands"
+          git config user.email "noreply@getmagichands.github.io"
+          git add out
+          git commit -m "Windows app step test results"
+          git push
