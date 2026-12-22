@@ -1,0 +1,65 @@
+== connection checks
+reading proxy settings: exit 0
+PASS normal PC goes direct
+        net_test.go:46: route=direct took=163.1942ms
+PASS dead leftover proxy falls back to direct
+        net_test.go:46: route=direct took=107.2222ms
+PASS blocked with no VPN cannot connect
+        net_test.go:40: could not connect, as expected, after 13.9615ms: direct: dial tcp 104.21.14.59:443: connectex: An attempt was made to access a socket in a way forbidden by its access permissions.; network proxy: no proxy found
+PASS blocked, VPN proxy on
+        net_test.go:46: route=Windows proxy took=207.6381ms
+PASS blocked, SOCKS VPN on
+        net_test.go:46: route=Windows proxy took=109.8698ms
+PASS blocked, proxy script
+        net_test.go:46: route=proxy script took=91.003ms
+== OLD app 0.6.4, blocked, VPN proxy on (the suspected problem)
+  pop-up shown and Yes pressed=True after 1.3s
+  connected=False
+    app log: pairing (clipboard) failed: could not reach Magic Hands: Post "https://magic-hands.sparks-prime-jk.workers.dev/agent": dial tcp 104.21.14.59:443: connectex: An attempt was made to access a socket in a way forbidden by its access permissions.
+== NEW app 0.6.5, same PC, same block, VPN proxy on
+  pop-up shown and Yes pressed=True after 1.3s
+PASS connected=True
+  still running=True
+    app log: online through: Windows proxy
+    app log: online through: Windows proxy
+    app log: agent 0.6.5 (store) starting
+    app log: stay awake: pc
+    app log: connected (walkie-talkie mode)
+    went through VPN: web accounts.google.com x1
+    went through VPN: web assets.msn.com x1
+    went through VPN: web chatgpt.com x8
+    went through VPN: web clients2.google.com x2
+    went through VPN: web clients2.googleusercontent.com x2
+    went through VPN: web config.edge.skype.com x3
+    went through VPN: web data-edge.smartscreen.microsoft.com x2
+    went through VPN: web edge.microsoft.com x14
+    went through VPN: web getmagichands.github.io x3
+    went through VPN: web login.live.com x1
+    went through VPN: web magic-hands.sparks-prime-jk.workers.dev x4
+    went through VPN: web msedgeextensions.sf.tlu.dl.delivery.mp.microsoft.com x1
+    went through VPN: web nav-edge.smartscreen.microsoft.com x2
+    went through VPN: web www.bing.com x3
+    went through VPN: web www.googleapis.com x1
+== NEW app, blocked, VPN off, then the person turns it on
+  pop-up shown and Yes pressed=True after 1.2s
+FAIL plain message shown after 30s
+  still waiting, connected=False
+PASS connected by itself=True, 1s after the VPN came on
+PASS message closed itself
+    app log: setup: could not reach Magic Hands: Post "https://magic-hands.sparks-prime-jk.workers.dev/agent": direct: dial tcp 104.21.14.59:443: connectex: An attempt was made to access a socket in a way forbidden by its access permissions.; network proxy: no proxy found (will keep trying)
+    app log: online through: Windows proxy
+    app log: online through: Windows proxy
+    app log: agent 0.6.5 (store) starting
+    app log: stay awake: pc
+    app log: connected (walkie-talkie mode)
+== NEW app, normal PC
+  pop-up shown and Yes pressed=True after 1.2s
+PASS connected=True in 2.2s
+    app log: online through: direct
+    app log: online through: direct
+    app log: agent 0.6.5 (store) starting
+    app log: stay awake: pc
+    app log: connected (walkie-talkie mode)
+== NEW app, blocked, person presses Cancel
+  pop-up shown and Yes pressed=True after 1.2s
+FAIL closes cleanly=False
