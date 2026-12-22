@@ -13,8 +13,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: nightly-robot
-  cancel-in-progress: false
+  group: nightly-robot-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 env:
   ROBOT_CLIENT: fbe36f7c-8b03-49dc-9228-96382924d5eb
   ROBOT_MAX_CALLS: '150'
@@ -47,10 +47,10 @@ jobs:
       run:
         working-directory: .github/robot
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: .github/robot
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install --quiet playwright pillow
@@ -69,7 +69,7 @@ jobs:
           export DISPLAY=:0; openbox > /dev/null 2>&1 & sleep 1
           DISPLAY=:0 python robot.py
       - if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: robot-${{ matrix.os }}
           path: |
@@ -87,8 +87,8 @@ jobs:
       run:
         working-directory: .github/robot
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install --quiet playwright pillow
