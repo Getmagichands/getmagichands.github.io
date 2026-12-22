@@ -1,0 +1,82 @@
+name: win-app-proxy-test
+on:
+  push:
+    paths: ['.github/workflows/win-app-proxy-test.yml']
+permissions:
+  contents: write
+jobs:
+  proxy:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: VPN and blocked network tests
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type 'using System; using System.Runtime.InteropServices; public class W { [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("wininet.dll")] public static extern bool InternetSetOption(IntPtr h, int o, IntPtr b, int l); }'
+          $wsh = New-Object -ComObject WScript.Shell
+          New-Item -ItemType Directory -Force out, app | Out-Null
+          $exe = "$PWD\app\MagicHands.exe"; $net = "$PWD\nettest065.exe"; $data = "$env:LOCALAPPDATA\MagicHandsStore"
+          $script:out = @()
+          function Say($t) { Write-Output $t | Out-Host; $script:out += "$t" }
+          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\out\$n.png") }
+          function Press($key, $id) { for ($n = 0; $n -lt 40; $n++) { if ($wsh.AppActivate($id)) { Start-Sleep -Milliseconds 700; $wsh.SendKeys($key); return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+          function Proxy($server, $pac) {
+            if ($server) { Set-ItemProperty $reg ProxyServer $server; Set-ItemProperty $reg ProxyEnable 1 } else { Set-ItemProperty $reg ProxyEnable 0; Remove-ItemProperty $reg ProxyServer -ErrorAction SilentlyContinue }
+            if ($pac) { Set-ItemProperty $reg AutoConfigURL $pac } else { Remove-ItemProperty $reg AutoConfigURL -ErrorAction SilentlyContinue }
+            [W]::InternetSetOption([IntPtr]::Zero, 39, [IntPtr]::Zero, 0) | Out-Null; [W]::InternetSetOption([IntPtr]::Zero, 37, [IntPtr]::Zero, 0) | Out-Null; Start-Sleep 1
+          }
+          function Block($on) { Remove-NetFirewallRule -DisplayName 'mhtest*' -ErrorAction SilentlyContinue; if ($on) { New-NetFirewallRule -DisplayName mhtest1 -Direction Outbound -Program $exe -Action Block | Out-Null; New-NetFirewallRule -DisplayName mhtest2 -Direction Outbound -Program $net -Action Block | Out-Null }; Start-Sleep 1 }
+          function Clean { Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
+          function Link($short) { $r = Invoke-RestMethod -Method Post -Uri 'https://magic-hands.sparks-prime-jk.workers.dev/api/go' -ContentType 'application/json' -Body "{`"code`":`"$short`",`"os`":`"windows`"}"; $c = [regex]::Match($r.download_url, 'pairing_code=([A-Za-z0-9_-]+)').Groups[1].Value; Write-Host "::add-mask::$c"; return $c }
+          function Open($code) { Set-Clipboard -Value "magichands:pair?code=$code&t=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"; $sw = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; $ok = Press 'y' $p.Id; Say "  pop-up shown and Yes pressed=$ok after $([math]::Round($sw.Elapsed.TotalSeconds,1))s"; return $p }
+          function Joined($secs) { for ($n = 0; $n -lt $secs * 2; $n++) { if (Test-Path "$data\device.json") { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          function Log { if (Test-Path "$data\agent.log") { (Get-Content "$data\agent.log") -replace '^\S+ ', '    app log: ' | Select-Object -First 12 | ForEach-Object { Say $_ } } }
+          Set-NetFirewallProfile -All -Enabled True
+          $py = Start-Process python -ArgumentList 'testproxy.py' -PassThru -WindowStyle Hidden; Start-Sleep 3
+
+          Say '== connection checks'
+          & $net '-test.run' 'TestPick|TestBypass' | Out-Host; Say "reading proxy settings: exit $LASTEXITCODE"
+          function Reach($name, $want) { $env:WANT_ROUTE = $want; $o = & $net '-test.v' '-test.run' 'TestReach' 2>&1; $c = $LASTEXITCODE; Say "$(if ($c -eq 0) {'PASS'} else {'FAIL'}) $name"; $o | Where-Object { $_ -match 'route=|expected|wanted|failed|net_test' } | ForEach-Object { Say "    $_" } }
+          Block $false; Proxy $null $null; Reach 'normal PC goes direct' 'direct'
+          Proxy '127.0.0.1:9' $null; Reach 'dead leftover proxy falls back to direct' 'direct'
+          Block $true; Proxy $null $null; Reach 'blocked with no VPN cannot connect' 'fail'
+          Proxy '127.0.0.1:7890' $null; Reach 'blocked, VPN proxy on' 'Windows proxy'
+          Proxy 'socks=127.0.0.1:7891' $null; Reach 'blocked, SOCKS VPN on' 'Windows proxy'
+          Proxy $null 'http://127.0.0.1:7892/p.pac'; Reach 'blocked, proxy script' 'proxy script'
+
+          $c1 = Link 'BPBB3Y'; $c2 = Link 'T2QMX6'; $c3 = Link 'H3K4HD'
+          Say '== OLD app 0.6.4, blocked, VPN proxy on (the suspected problem)'
+          Copy-Item MagicHands064.exe $exe -Force; Clean; Block $true; Proxy '127.0.0.1:7890' $null
+          $p = Open $c1; $j = Joined 30; Shot 'old_blocked'; Say "  connected=$j"; Log; Clean
+          Copy-Item MagicHands065.exe $exe -Force
+          Say '== NEW app 0.6.5, same PC, same block, VPN proxy on'
+          Remove-Item proxy.log -ErrorAction SilentlyContinue
+          $p = Open $c1; $j = Joined 30; Start-Sleep 12; Shot 'new_vpn'; Say "$(if ($j) {'PASS'} else {'FAIL'}) connected=$j"; Say "  still running=$([bool](Get-Process MagicHands -ErrorAction SilentlyContinue))"; Log
+          Get-Content proxy.log -ErrorAction SilentlyContinue | Group-Object | ForEach-Object { Say "    went through VPN: $($_.Name) x$($_.Count)" }
+          Clean
+          Say '== NEW app, blocked, VPN off, then the person turns it on'
+          Proxy $null $null; $p = Open $c2; $t = 'Magic Hands - still connecting'
+          $seen = 0; for ($n = 0; $n -lt 60; $n++) { if ([W]::FindWindow($null, $t) -ne [IntPtr]::Zero) { $seen = 1; break }; Start-Sleep -Milliseconds 500 }
+          Start-Sleep 1; Shot 'new_waiting'; Say "$(if ($seen) {'PASS'} else {'FAIL'}) plain message shown after $([math]::Round($n / 2, 1))s"
+          Start-Sleep 20; Say "  still waiting, connected=$(Test-Path "$data\device.json")"
+          Proxy '127.0.0.1:7890' $null; $sw = [Diagnostics.Stopwatch]::StartNew(); $j = Joined 60; Say "$(if ($j) {'PASS'} else {'FAIL'}) connected by itself=$j, $([math]::Round($sw.Elapsed.TotalSeconds,1))s after the VPN came on"
+          Start-Sleep 6; Shot 'new_after_vpn'; Say "$(if ([W]::FindWindow($null, $t) -eq [IntPtr]::Zero) {'PASS'} else {'FAIL'}) message closed itself"; Log; Clean
+          Say '== NEW app, normal PC'
+          Block $false; Proxy $null $null; $sw = [Diagnostics.Stopwatch]::StartNew(); $p = Open $c3; $j = Joined 30; Say "$(if ($j) {'PASS'} else {'FAIL'}) connected=$j in $([math]::Round($sw.Elapsed.TotalSeconds,1))s"; Start-Sleep 8; Shot 'new_normal'; Log; Clean
+          Say '== NEW app, blocked, person presses Cancel'
+          Block $true; Proxy $null $null; $p = Open 'FAKEPAIRCODE_abcdefghijklmnop'; Start-Sleep 8; $k = Press '{ESC}' $p.Id; $d = $p.WaitForExit(12000); Say "$(if ($d) {'PASS'} else {'FAIL'}) closes cleanly=$d"; Clean
+          Block $false; Proxy $null $null
+          Stop-Process -Id $py.Id -Force -ErrorAction SilentlyContinue
+          $script:out | Set-Content out\result.txt
+      - name: Save results
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "Magic Hands"
+          git config user.email "noreply@getmagichands.github.io"
+          git add out
+          git commit -m "Windows app proxy test results"
+          git push
