@@ -65,7 +65,7 @@ class User:
     def __init__(self, token):
         self.token, self.n = token, 0
 
-    def tool(self, name, **args):
+    def tool(self, name, /, **args):
         self.n += 1
         s, _, t = web("POST", MCP + "/mcp", {"jsonrpc": "2.0", "id": self.n, "method": "tools/call", "params": {"name": name, "arguments": args}},
                       {"authorization": "Bearer " + self.token, "accept": "application/json, text/event-stream"})
