@@ -1,0 +1,98 @@
+# Magic Hands nightly setup robot. Every night at about 3:37 AM New York time it acts like a brand-new user on
+# Windows, Mac and Linux, then breaks things on purpose. A failed run emails the owner.
+# Limits: one run at a time, at most 4 in a day and 45 in 30 days, and 150 requests per computer.
+name: Nightly setup robot
+on:
+  schedule:
+    - cron: '37 8 * * *'
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/workflows/nightly-robot.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nightly-robot
+  cancel-in-progress: false
+env:
+  ROBOT_CLIENT: fbe36f7c-8b03-49dc-9228-96382924d5eb
+  ROBOT_MAX_CALLS: '150'
+  PYTHONUTF8: '1'
+jobs:
+  limit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      go: ${{ steps.c.outputs.go }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-robot.yml/runs?created=%3E$(date -u -d "$1" +%FT%TZ)&per_page=100" --jq '[.workflow_runs[] | select(.event != "push")] | length'; }
+          D=$(n '24 hours ago') || D=0; M=$(n '30 days ago') || M=0
+          echo "runs in the last day: $D of 4, last 30 days: $M of 45"
+          if [ "$D" -gt 4 ] || [ "$M" -gt 45 ]; then echo "Over the limit, skipping this run." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+  setup:
+    needs: limit
+    if: needs.limit.outputs.go == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .github/robot
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/robot
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet playwright pillow
+      - if: runner.os != 'Windows'
+        run: python -m playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: python robot.py
+      - if: runner.os == 'macOS'
+        run: python robot.py
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -qq xvfb xdotool ffmpeg openbox > /dev/null
+          sudo loginctl enable-linger "$USER"; export XDG_RUNTIME_DIR=/run/user/$(id -u); sleep 2
+          Xvfb :0 -screen 0 1600x900x24 -ac > /dev/null 2>&1 & sleep 2
+          export DISPLAY=:0; openbox > /dev/null 2>&1 & sleep 1
+          DISPLAY=:0 python robot.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-${{ matrix.os }}
+          path: |
+            .github/robot/result.json
+            .github/robot/shots
+          if-no-files-found: ignore
+          retention-days: 14
+  prove:
+    # test branch only: the same robot with the OLD app that ignores VPNs. This job MUST fail.
+    needs: limit
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .github/robot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet playwright pillow
+      - shell: pwsh
+        env:
+          ROBOT_APP: old064.msix
+        run: python robot.py
