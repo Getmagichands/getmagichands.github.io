@@ -1,0 +1,67 @@
+# Magic Hands nightly setup robot. Every night at about 3:07 AM New York time it acts like a brand-new user on
+# a Mac. Kept apart from Windows and Linux because GitHub's free Macs can take a long time to become available.
+# Limits: one run at a time, at most 4 in a day and 45 in 30 days, and 150 requests per computer.
+name: Nightly setup robot (Mac)
+on:
+  schedule:
+    - cron: '7 8 * * *'
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/workflows/nightly-robot-mac.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nightly-robot-mac-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+env:
+  ROBOT_CLIENT: fbe36f7c-8b03-49dc-9228-96382924d5eb
+  ROBOT_MAX_CALLS: '150'
+  PYTHONUTF8: '1'
+jobs:
+  limit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      go: ${{ steps.c.outputs.go }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-robot-mac.yml/runs?created=%3E$(date -u -d "$1" +%FT%TZ)&per_page=100" --jq '[.workflow_runs[] | select(.event != "push")] | length'; }
+          D=$(n '24 hours ago') || D=0; M=$(n '30 days ago') || M=0
+          echo "runs in the last day: $D of 4, last 30 days: $M of 45"
+          if [ "$D" -gt 4 ] || [ "$M" -gt 45 ]; then echo "Over the limit, skipping this run." | tee -a "$GITHUB_STEP_SUMMARY"; echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+  setup:
+    needs: limit
+    if: needs.limit.outputs.go == 'yes'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .github/robot
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/robot
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet playwright pillow
+      - run: python -m playwright install chromium
+      - run: python robot.py
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: robot-${{ matrix.os }}
+          path: |
+            .github/robot/result.json
+            .github/robot/shots
+          if-no-files-found: ignore
+          retention-days: 14
