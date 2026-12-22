@@ -1,16 +1,16 @@
 1_no_link pressed {ENTER} found=True
-1_no_link closed=True code=0 seconds=7.2
+1_no_link closed=True code=0 seconds=10.9
 2_old_link pressed {ENTER} found=True
-2_old_link closed=True code=0 seconds=6.8
+2_old_link closed=True code=0 seconds=9.8
 3_says_no pressed n found=True
 3_says_no pressed {ENTER} found=True
-3_says_no closed=True code=0 seconds=8.5
+3_says_no closed=True code=0 seconds=14.5
 4_dead_link pressed y found=True
 4_dead_link pressed {ENTER} found=True
-4_dead_link closed=False code= seconds=23.5
+4_dead_link closed=True code=0 seconds=14.5
 5_connects pressed y found=True
-5_connects closed=False code= seconds=21.8
-device.json saved=False
+5_connects closed=True code=0 seconds=9.8
+device.json saved=True
 agent running=True
 6 opened again after connecting
-install number=w-251d41ac
+install number=w-c3d25d79
