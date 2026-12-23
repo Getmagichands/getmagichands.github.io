@@ -1,0 +1,58 @@
+name: mac-setup-test4
+on:
+  push:
+    paths: ['.github/workflows/mac-setup-test4.yml']
+permissions:
+  contents: write
+jobs:
+  plain_mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - name: A normal person's Mac (no programmer tools)
+        shell: bash
+        run: |
+          mkdir -p out; O="$PWD/out/mac_plain_${{ matrix.os }}.txt"; : > "$O"; say() { echo "$*" | tee -a "$O"; }
+          sudo mkdir -p /hide; for d in /Applications/Xcode*.app /Library/Developer/CommandLineTools; do [ -e "$d" ] && sudo mv "$d" /hide/ || true; done; sudo xcode-select --reset || true
+          say "== macOS $(sw_vers -productVersion) $(uname -m)"
+          run() { env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TMPDIR="$TMPDIR" LANG=en_US.UTF-8 PATH=/usr/bin:/bin:/usr/sbin:/sbin "$@"; }
+          say "programmer tools: $(run xcode-select -p 2>&1 | head -1)"
+          say "python3 found at: $(run /bin/bash -c 'command -v python3')"
+          say "python3 really runs: $(run python3 --version 2>&1 | head -1)"
+          D="$HOME/Library/Application Support/MagicHands"
+          say '== TODAY (what is live now)'
+          rm -rf "$D"; run /bin/bash install_old.sh TESTCODE > /tmp/old.log 2>&1; say "exit $?"; tail -6 /tmp/old.log | sed 's/^/    /' | tee -a "$O"
+          say '== NEW'
+          case '${{ matrix.os }}' in macos-15-intel) K=U2T7XC;; macos-26-intel) K=KGKGUZ;; macos-15) K=UUHFSC;; *) K=E8YMYU;; esac
+          C=$(curl -s -X POST https://magic-hands-public-mcp.vercel.app/api/go -H 'content-type: application/json' -d "{\"code\":\"$K\",\"os\":\"macos\"}" | sed -n 's/.*bash -s -- \([A-Za-z0-9_-]*\).*/\1/p'); [ -n "$C" ] && echo "::add-mask::$C"
+          rm -rf "$D"; T=$(date +%s); run /bin/bash install_new.sh "$C" > /tmp/new.log 2>&1; say "exit $? after $(( $(date +%s) - T ))s"; tr '\r' '\n' < /tmp/new.log | grep -v '^#' | grep -v '%$' | tail -9 | sed 's/^/    /' | tee -a "$O"
+          sleep 6; say "running: $(pgrep -f magic_hands_agent.py | wc -l | tr -d ' ')"; tail -3 "$D/agent.log" | sed 's/^/    log: /' | tee -a "$O"
+          say "ready $(date -u +%T) UTC"; sleep 150
+      - name: Save
+        if: always()
+        run: |
+          git config user.name "Magic Hands"; git config user.email "noreply@getmagichands.github.io"
+          sudo mv /hide/CommandLineTools /Library/Developer/ 2>/dev/null || true; for d in /hide/Xcode*.app; do sudo mv "$d" /Applications/ 2>/dev/null || true; done
+          git add out; git commit -m "Mac setup test (plain Mac)"; for i in 1 2 3 4; do git pull --rebase && git push && break; sleep 5; done
+  programmer_mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: A Mac that already has Python
+        shell: bash
+        run: |
+          mkdir -p out; O="$PWD/out/mac_python.txt"; : > "$O"; say() { echo "$*" | tee -a "$O"; }
+          D="$HOME/Library/Application Support/MagicHands"; say "== macOS $(sw_vers -productVersion), python at $(command -v python3)"
+          T=$(date +%s); /bin/bash install_new.sh TESTCODE > /tmp/new.log 2>&1; say "exit $? after $(( $(date +%s) - T ))s (a wrong code should stop at: connect)"; tail -6 /tmp/new.log | sed 's/^/    /' | tee -a "$O"
+          say "downloaded its own Python: $([ -d "$D/python" ] && echo YES || echo no)"
+      - name: Save
+        if: always()
+        run: |
+          git config user.name "Magic Hands"; git config user.email "noreply@getmagichands.github.io"
+          git add out; git commit -m "Mac setup test (with Python)"; for i in 1 2 3 4; do git pull --rebase && git push && break; sleep 5; done
