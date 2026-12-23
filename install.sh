@@ -59,20 +59,52 @@ elif [ "$OS" = "Darwin" ]; then
   DIR="$HOME/Library/Application Support/MagicHands"
   APP_URL="${MH_APP_URL:-https://getmagichands.github.io/mac/MagicHands-mac.zip}"
   APP_SHA="${MH_APP_SHA:-d9f9fcbe79a5fbb3c14ed926a4f6f34f01c01782fbe525adea03643e018c9ea0}"
-  if ! command -v python3 >/dev/null 2>&1; then
-    echo "Magic Hands needs Python 3. Run: xcode-select --install   then run this same command again."
-    exit 1
-  fi
   mkdir -p "$DIR"
-  python3 -m venv "$DIR/venv"
+  # Step log (Dec 23): if setup stops, send only which step stopped and the macOS version. No names, files or codes.
+  STEP="start"; OSV="$(sw_vers -productVersion 2>/dev/null | tr -c '0-9\n' '_')"
+  note() { curl -fsS -m 5 -X POST "https://magic-hands-public-mcp.vercel.app/api/hit" --data "{\"p\":\"/mac-install\",\"e\":\"$1_$OSV\"}" >/dev/null 2>&1 || true; }
+  stopped() { note "mac_stopped_$STEP"; echo ""; echo "Setup stopped at: $STEP. Please run the same command one more time. If it stops again, go to $BASE/support"; }
+  trap stopped ERR
+  note mac_started
+  # Every Mac has a fake "python3" that only opens a big "install developer tools" window, and then setup stopped.
+  # Use the Mac's Python only if it is real. If not, get a small private copy (23 MB) that lives in the Magic Hands folder.
+  real_python() {
+    local p
+    p="$(command -v python3 2>/dev/null)" || return 1
+    if [ "$p" = "/usr/bin/python3" ] && ! xcode-select -p >/dev/null 2>&1; then return 1; fi
+    "$p" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1 || return 1
+    echo "$p"
+  }
+  if ! PY="$(real_python)"; then
+    STEP="get_python"
+    echo "Getting your Mac ready. This takes about a minute..."
+    case "$(uname -m)" in
+      arm64) CPU="aarch64"; PY_SHA="608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255" ;;
+      *) CPU="x86_64"; PY_SHA="c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995" ;;
+    esac
+    curl -fL --retry 3 --progress-bar "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-$CPU-apple-darwin-install_only_stripped.tar.gz" -o "$DIR/python.tar.gz"
+    STEP="check_python"
+    [ "$(shasum -a 256 "$DIR/python.tar.gz" | cut -d' ' -f1)" = "$PY_SHA" ]
+    rm -rf "$DIR/python" "$DIR/venv"
+    tar -xzf "$DIR/python.tar.gz" -C "$DIR"
+    rm -f "$DIR/python.tar.gz"
+    PY="$DIR/python/bin/python3"
+    note mac_got_python
+  fi
+  STEP="venv"
+  "$PY" -m venv "$DIR/venv"
+  STEP="parts"
   "$DIR/venv/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
   "$DIR/venv/bin/python" -m pip install --quiet pyautogui pillow
+  STEP="download"
   if [ -n "${MH_AGENT_SRC:-}" ]; then
     cp "$MH_AGENT_SRC" "$DIR/magic_hands_agent.py"
   else
     { curl -fsSL "$AGENT_URL" -o "$DIR/magic_hands_agent.py" || curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"; }
   fi
+  STEP="connect"
   "$DIR/venv/bin/python" "$DIR/magic_hands_agent.py" --claim "$CODE"
+  STEP="app"
 
   # The small Magic Hands app makes the Mac's privacy lists say "Magic Hands" instead of "Python".
   APP="$DIR/Magic Hands.app"
@@ -120,6 +152,7 @@ elif [ "$OS" = "Darwin" ]; then
     fi
   fi
   echo ""
+  note mac_done
   echo "Done! A Magic Hands window is popping up now."
   echo "Click Open Settings and turn on the switch next to $NAME. Two quick clicks and you're set."
 
