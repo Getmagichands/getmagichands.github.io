@@ -1,0 +1,60 @@
+name: win-app-066b-test
+on:
+  push:
+    paths: ['.github/workflows/win-app-066b-test.yml']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the new version
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $wsh = New-Object -ComObject WScript.Shell
+          New-Item -ItemType Directory -Force out, app | Out-Null
+          $exe = "$PWD\app\MagicHands.exe"; $t = "$PWD\test066b.exe"; $data = "$env:LOCALAPPDATA\MagicHandsStore"; $hosts = "$env:windir\System32\drivers\etc\hosts"; $keep = Get-Content $hosts -Raw
+          $script:out = @()
+          function Say($x) { Write-Output $x | Out-Host; $script:out += "$x"; $script:out | Set-Content out\result2.txt }
+          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\out\$n.png") }
+          function Press($key, $id) { for ($n = 0; $n -lt 40; $n++) { if ($wsh.AppActivate($id)) { Start-Sleep -Milliseconds 700; $wsh.SendKeys($key); return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          function Block($names) { $x = $keep; foreach ($h in $names) { $x += "`r`n127.0.0.1 $h" }; Set-Content $hosts $x; Clear-DnsClientCache; Start-Sleep 1 }
+          function T($name, $label) { $o = & $t '-test.v' '-test.timeout' '60s' '-test.run' "^$name$" 2>&1; $c = $LASTEXITCODE; Say "$(if ($c -eq 0) {'PASS'} else {'FAIL'}) $label"; $o | Where-Object { "$_" -match 'shots |panic' } | ForEach-Object { Say "    $("$_".Trim())" } }
+          function Clean { Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
+          function Open($code) { Set-Clipboard -Value "magichands:pair?code=$code&t=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"; $sw = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; $ok = Press 'y' $p.Id; Say "  pop-up shown and Yes pressed=$ok after $([math]::Round($sw.Elapsed.TotalSeconds,1))s" }
+          function Joined($secs) { for ($n = 0; $n -lt $secs * 2; $n++) { if (Test-Path "$data\device.json") { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          function Log { if (Test-Path "$data\agent.log") { (Get-Content "$data\agent.log") -replace '^\S+ ', '    app log: ' | Select-Object -First 14 | ForEach-Object { Say $_ } } }
+          $cf = 'magic-hands.sparks-prime-jk.workers.dev'; $mh = 'mh.kingandpauper.com'
+
+          Say '== addresses'
+          $env:WANT_API = "https://$cf/agent"; T 'TestPickAddress' 'normal network stays on the usual address'
+          Block @($cf, 'getmagichands.github.io'); $env:WANT_API = "https://$mh/agent"; T 'TestPickAddress' 'usual address blocked: uses the second one'
+          Block @($cf, $mh, 'getmagichands.github.io'); $env:WANT_API = ''; T 'TestPickAddress' 'both blocked: gives up calmly'
+          Block @()
+          $r = Invoke-RestMethod -Method Post -Uri "https://$cf/api/go" -ContentType 'application/json' -Body '{"code":"ZNNPW6","os":"windows"}'; $c = [regex]::Match($r.download_url, 'pairing_code=([A-Za-z0-9_-]+)').Groups[1].Value; Write-Host "::add-mask::$c"
+
+          Say '== OLD app 0.6.5 with the usual address blocked, like China'
+          Block @($cf); Copy-Item MagicHands065.exe $exe -Force; Clean; Open $c; $j = Joined 15; Shot 'old_blocked'; Say "  connected=$j"; Log; Clean
+          Say '== NEW app 0.6.6, same block'
+          Copy-Item MagicHands066.exe $exe -Force; Clean; Open $c; $j = Joined 45; Say "$(if ($j) {'PASS'} else {'FAIL'}) connected=$j"; Start-Sleep 10; Shot 'new_blocked'; Say "  still running=$([bool](Get-Process MagicHands -ErrorAction SilentlyContinue))"; Log
+          Say "ready for remote test $(Get-Date -Format HH:mm:ss) UTC"
+          Start-Process notepad; Start-Sleep 150
+          Say '== network goes back to normal, app restarted'
+          Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force; Block @(); Start-Process $exe; Start-Sleep 60; Say "  still running=$([bool](Get-Process MagicHands -ErrorAction SilentlyContinue))"; Log
+          Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force; Shot 'end'
+          Say '== keys and pictures'
+          T 'TestKeys' 'key names'
+          T 'TestShotsOld' 'old picture code (250 tries, for comparison)'
+          T 'TestShotsNew' 'new picture code (250 tries)'
+      - name: Save results
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "Magic Hands"
+          git config user.email "noreply@getmagichands.github.io"
+          git add out
+          git commit -m "Windows app 0.6.6 test results"
+          git push
