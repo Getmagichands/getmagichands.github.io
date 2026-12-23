@@ -1,0 +1,37 @@
+name: store-install-check
+on:
+  push:
+    paths: ['.github/workflows/store-install-check.yml']
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install from the Microsoft Store
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          New-Item -ItemType Directory -Force out | Out-Null
+          $script:o = @(); function Say($x) { Write-Output "$x" | Out-Host; $script:o += "$x"; $script:o | Set-Content out\store_check.txt }
+          Say "== $((Get-CimInstance Win32_OperatingSystem).Caption) $(Get-Date -Format u) winget $(winget --version)"
+          foreach ($a in @(@('9NRWZF44XCLV','Magic Hands','*MagicHands*'), @('9NT1R1C2HH7J','ChatGPT Classic (comparison)','*OpenAI.ChatGPT*'))) {
+            Say "== $($a[1])"
+            $t = [Diagnostics.Stopwatch]::StartNew()
+            $j = Start-Job { param($id) winget install --id $id --source msstore --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1; "exit $LASTEXITCODE" } -ArgumentList $a[0]
+            $null = Wait-Job $j -Timeout 180; $r = Receive-Job $j; Stop-Job $j
+            Say "  took $([math]::Round($t.Elapsed.TotalSeconds))s"
+            $r | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and $_ -notmatch '^[\-\\|/ █▒\s]+' } | Select-Object -Last 14 | ForEach-Object { Say "    $_" }
+            Say "  installed: $((Get-AppxPackage $a[2]).PackageFullName)"
+          }
+      - name: Save results
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "Magic Hands"
+          git config user.email "noreply@getmagichands.github.io"
+          git add out
+          git commit -m "Store install check"
+          git pull --rebase; git push
