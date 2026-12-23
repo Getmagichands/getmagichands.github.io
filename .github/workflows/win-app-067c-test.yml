@@ -1,0 +1,51 @@
+name: win-app-067c-test
+on:
+  push:
+    paths: ['.github/workflows/win-app-067c-test.yml']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the new version
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $wsh = New-Object -ComObject WScript.Shell
+          New-Item -ItemType Directory -Force out, app | Out-Null
+          $exe = "$PWD\app\MagicHands.exe"; $t = "$PWD\test067.exe"; $data = "$env:LOCALAPPDATA\MagicHandsStore"; $hosts = "$env:windir\System32\drivers\etc\hosts"; $keep = Get-Content $hosts -Raw
+          $script:out = @()
+          function Say($x) { Write-Output $x | Out-Host; $script:out += "$x"; $script:out | Set-Content out\result5.txt }
+          function Shot($n) { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($i); $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\out\$n.png") }
+          function Press($key, $id) { for ($n = 0; $n -lt 40; $n++) { if ($wsh.AppActivate($id)) { Start-Sleep -Milliseconds 700; $wsh.SendKeys($key); return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          function Block($names) { $x = $keep; foreach ($h in $names) { $x += "`r`n127.0.0.1 $h" }; Set-Content $hosts $x; Clear-DnsClientCache; Start-Sleep 1 }
+          function T($name, $label) { $o = & $t '-test.v' '-test.timeout' '100s' '-test.run' "^$name$" 2>&1; $c = $LASTEXITCODE; Say "$(if ($c -eq 0) {'PASS'} else {'FAIL'}) $label"; $o | Where-Object { "$_" -match 'shots |panic' } | ForEach-Object { Say "    $("$_".Trim())" } }
+          function Clean { Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue }
+          function Open($code) { Set-Clipboard -Value "magichands:pair?code=$code&t=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"; $sw = [Diagnostics.Stopwatch]::StartNew(); $p = Start-Process $exe -PassThru; $ok = Press 'y' $p.Id; Say "  pop-up shown and Yes pressed=$ok after $([math]::Round($sw.Elapsed.TotalSeconds,1))s" }
+          function Joined($secs) { for ($n = 0; $n -lt $secs * 2; $n++) { if (Test-Path "$data\device.json") { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+          function Log { if (Test-Path "$data\agent.log") { (Get-Content "$data\agent.log") -replace '^\S+ ', '    app log: ' | Select-Object -First 14 | ForEach-Object { Say $_ } } }
+          $cf = 'magic-hands.sparks-prime-jk.workers.dev'; $mh = 'mh.kingandpauper.com'
+
+          Say "== screen before: $([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Say "  could not change the screen size: $_" }
+          Start-Sleep 3
+          Say "== screen now: $(Get-DisplayResolution)"
+          Say '== picture test at many screen sizes'
+          T 'TestSizesOld' 'OLD way (what is in the Store today)'
+          T 'TestSizesNew' 'NEW way (0.6.7)'
+          Say '== the real picture code on this screen'
+          $keepT = $t; $t = "$PWD\test066b.exe"; T 'TestShotsOld' 'OLD app code'; T 'TestShotsNew' 'OLD app code with only try-again (0.6.6)'; $t = $keepT
+          T 'TestShotsNew' 'NEW app code (0.6.7)'
+          T 'TestRealShot' 'NEW picture has real content'
+      - name: Save results
+        if: always()
+        shell: pwsh
+        run: |
+          git config user.name "Magic Hands"
+          git config user.email "noreply@getmagichands.github.io"
+          git add out
+          git commit -m "Windows app 0.6.7 test results"
+          git pull --rebase; git push
