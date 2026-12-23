@@ -1,0 +1,18 @@
+== Microsoft Windows Server 2022 Datacenter screen {X=0,Y=0,Width=1920,Height=1080}
+PASS OLD picture code (in the Store today)
+    shot_test.go:45: shots OLD: 250 of 250 failed map[screen capture failed: could not read the screen image:250]
+FAIL OLD picture code + try again 4 times (0.6.6)
+    shot_test.go:45: shots NEW: 10 of 10 failed map[screen capture failed: could not read the screen image:10]
+PASS NEW picture code (0.6.8)
+    shot_test.go:45: shots NEW: 0 of 60 failed map[]
+PASS NEW memory at every screen size
+    pic_test.go:63: shots 1024x768: 0 of 40 failed map[]
+    pic_test.go:63: shots 1366x768: 0 of 40 failed map[]
+    pic_test.go:63: shots 1536x864: 0 of 40 failed map[]
+    pic_test.go:63: shots 1920x1080: 0 of 40 failed map[]
+    pic_test.go:63: shots 1920x1200: 0 of 40 failed map[]
+    pic_test.go:63: shots 2560x1440: 0 of 40 failed map[]
+    pic_test.go:63: shots 2880x1800: 0 of 40 failed map[]
+    pic_test.go:63: shots 3840x2160: 0 of 40 failed map[]
+PASS split memory check
+    pic_test.go:112: shots one piece: 1080 lines (The operation completed successfully.)   two pieces: 0 lines (The operation completed successfully.)
