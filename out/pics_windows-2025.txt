@@ -1,0 +1,13 @@
+== Microsoft Windows Server 2025 Datacenter screen {X=0,Y=0,Width=1920,Height=1080}
+PASS does this Windows refuse split memory?
+    pic_test.go:112: shots one piece: 1080 lines (The operation completed successfully.)   two pieces: 1080 lines (The operation completed successfully.)
+PASS way 1 (60 pictures)
+    shot_test.go:45: shots NEW: 0 of 60 failed map[]
+PASS way 2 when way 1 is refused (60 pictures)
+    shot_test.go:45: shots WAY 2: 0 of 60 failed map[]
+    pic_test.go:91: shots real screen 1920x1080 gave 1600x900, 507 colours
+    pic_test.go:122: shots way reported: 2: test
+PASS both ways give the same picture
+    pic_test.go:143: shots the two ways differ in 0 of 2073600 dots
+PASS picture has real content
+    pic_test.go:91: shots real screen 1920x1080 gave 1600x900, 507 colours
