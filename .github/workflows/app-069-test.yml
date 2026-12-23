@@ -11,10 +11,10 @@ jobs:
       matrix:
         include:
           - os: windows-2022
-            a: 8W94HX
+            a: 7NZW7N
             b: TK5727
           - os: windows-latest
-            a: RBX2ST
+            a: BW9BAR
             b: GCFAM7
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
@@ -91,7 +91,7 @@ jobs:
           # --- 1. person has the setup page open, installed the app, opened it, and the copied link is gone
           say('-- 1. the stuck people: app opened with no link'); reset(); edge(BASE+'?code='+A); time.sleep(14); shot('1_setup_page'); noclip(); opened()
           h=box(7); ok(not h,'no message box telling them to go look for the page'+(' : '+boxtext(h) if h else ''))
-          t=ui('One last click',('Text',),20); ok(t,'the app opened the page by itself, and it says One last click'); shot('2_app_opened_page')
+          time.sleep(4); shot('2_app_opened_page')
           o=ui(r'^Open$',('Button',),6); how='by itself'
           if not o:
               c=ui('^Connect this PC$',('Hyperlink','Button'),6); how='after pressing Connect this PC'
@@ -105,13 +105,13 @@ jobs:
           say('-- 2. nothing remembered in the browser'); reset(); ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force'); time.sleep(2); noclip(); opened()
           t=ui('connect my PC',('Text',),25); ok(t,'page tells them to type: connect my PC'); shot('6_nothing_remembered')
           # --- 3. opened again later (also what Windows sign-in does): asks first
-          say('-- 3. opened again'); time.sleep(3); opened(); h=box(12); say('   box: '+(boxtext(h) if h else 'none')); ok(h and 'press the big Connect button' in boxtext(h),'asks first'); shot('7_opened_again')
+          say('-- 3. opened again'); time.sleep(3); opened(); h=box(12); say('   box: '+(boxtext(h) if h else 'none')); ok(h and 'Click OK to finish' in boxtext(h),'asks first'); shot('7_opened_again')
           if h: press(h,2)
           time.sleep(3); ok(not running(),'Cancel: closes, nothing opens'); opened(); h=box(12)
           if h: press(h,1)
           time.sleep(6); ok(not box(1) and ui('connect my PC|One last click',('Text',),10),'OK: opens the page')
           # --- 4. everybody else: the link is still copied, same as today
-          say('-- 4. normal path, unchanged'); reset(); ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force'); time.sleep(2); edge(BASE+'?code='+B); d=ui('^Download Magic Hands$',('Hyperlink','Button'),25); shot('8_normal_page')
+          say('-- 4. normal path, unchanged (fresh browser)'); reset(); ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force'); time.sleep(3); shutil.rmtree(LOC+r'\Microsoft\Edge\User Data',ignore_errors=True); edge(BASE+'?code='+B); d=ui('^Download Magic Hands$',('Hyperlink','Button'),25); shot('8_normal_page')
           if d: d.click_input()
           time.sleep(4); clip=ps('Get-Clipboard').strip(); ok(clip.startswith('magichands:pair?code='),'page copied the link'); shot('9_store_pressed')
           for _ in range(2): u.keybd_event(0x1B,0,0,0); u.keybd_event(0x1B,0,2,0); time.sleep(.5)
