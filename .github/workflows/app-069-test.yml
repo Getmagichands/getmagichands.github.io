@@ -1,0 +1,131 @@
+name: app-069-test
+on:
+  push:
+    paths: ['.github/workflows/app-069-test.yml']
+permissions:
+  contents: write
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            a: 8W94HX
+            b: TK5727
+          - os: windows-latest
+            a: RBX2ST
+            b: GCFAM7
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    env:
+      OSN: ${{ matrix.os }}
+      A: ${{ matrix.a }}
+      B: ${{ matrix.b }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the test
+        shell: bash
+        run: |
+          mkdir -p out
+          pip install -q pillow pywinauto
+          cat > t.py <<'PYEND'
+          import os,re,sys,time,shutil,subprocess,ctypes,glob
+          from PIL import ImageGrab
+          from pywinauto import Desktop
+          OS,A,B=os.environ['OSN'],os.environ['A'],os.environ['B']; BASE='https://magic-hands.sparks-prime-jk.workers.dev/go-test'
+          L=[]; u=ctypes.windll.user32
+          def say(t):
+              print(t,flush=True); L.append(str(t)); open(f'out/app069_{OS}.txt','w',encoding='utf-8').write('\n'.join(L)+'\n')
+          def ok(c,t): say(('PASS ' if c else 'FAIL ')+t); return bool(c)
+          def shot(n): 
+              try: ImageGrab.grab().save(f'out/app069_{n}_{OS}.png')
+              except Exception as e: say('no picture '+str(e))
+          def ps(c): return subprocess.run(['powershell','-NoProfile','-Command',c],capture_output=True,text=True).stdout
+          LOC=os.environ['LOCALAPPDATA']
+          def datadirs(): return [LOC+r'\MagicHandsStore']+glob.glob(LOC+r'\Packages\*MagicHands*\LocalCache\Local\MagicHandsStore')
+          def joined(secs):
+              e=time.time()+secs
+              while time.time()<e:
+                  if any(os.path.exists(d+r'\device.json') for d in datadirs()): return True
+                  time.sleep(.5)
+              return False
+          def reset():
+              ps('Get-Process MagicHands -ErrorAction SilentlyContinue | Stop-Process -Force'); time.sleep(1)
+              for d in datadirs(): shutil.rmtree(d,ignore_errors=True)
+          def box(secs):
+              e=time.time()+secs
+              while time.time()<e:
+                  h=u.FindWindowW('#32770','Magic Hands')
+                  if h: return h
+                  time.sleep(.2)
+              return 0
+          def boxtext(h):
+              try: return ' '.join(c.window_text() for c in Desktop(backend='win32').window(handle=h).descendants(class_name='Static')).strip()
+              except Exception as e: return str(e)
+          def press(h,b): u.PostMessageW(h,0x111,b,0)
+          def noclip(): subprocess.run('echo off | clip',shell=True)
+          def edge(url): subprocess.Popen(['cmd','/c','start','','msedge','--no-first-run','--force-renderer-accessibility','--start-maximized',url])
+          def ui(pattern,types=('Button','Hyperlink','Text'),secs=10):
+              e=time.time()+secs
+              while time.time()<e:
+                  for w in Desktop(backend='uia').windows():
+                      try:
+                          if 'Chrome_WidgetWin' not in w.class_name(): continue
+                          for t in types:
+                              for d in w.descendants(control_type=t):
+                                  if re.search(pattern,d.window_text() or ''): return d
+                      except Exception: pass
+                  time.sleep(.6)
+              return None
+          def opened(): subprocess.Popen(['explorer.exe',f'shell:AppsFolder\\{FAM}!MagicHands'])
+          def running(): return 'MagicHands' in ps('Get-Process MagicHands -ErrorAction SilentlyContinue | Select-Object -Expand Name')
+          # --- install the app exactly as packed for the Store
+          ps(r"New-Item -Force 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1; New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' AllowDevelopmentWithoutDevLicense 1")
+          shutil.unpack_archive('MagicHands069.msix','app','zip')
+          for f in ('AppxBlockMap.xml','[Content_Types].xml'):
+              if os.path.exists('app/'+f): os.remove('app/'+f)
+          say(ps("Add-AppxPackage -Register '"+os.path.abspath('app')+"\\AppxManifest.xml' -ErrorAction Stop 2>&1 | Out-String").strip()[:300])
+          FAM=ps('(Get-AppxPackage *MagicHands*).PackageFamilyName').strip(); say('== '+OS+' app '+ps('(Get-AppxPackage *MagicHands*).Version').strip()+'  default browser '+ps(r"(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction SilentlyContinue).ProgId").strip())
+          # --- 1. person has the setup page open, installed the app, opened it, and the copied link is gone
+          say('-- 1. the stuck people: app opened with no link'); reset(); edge(BASE+'?code='+A); time.sleep(14); shot('1_setup_page'); noclip(); opened()
+          h=box(7); ok(not h,'no message box telling them to go look for the page'+(' : '+boxtext(h) if h else ''))
+          t=ui('One last click',('Text',),20); ok(t,'the app opened the page by itself, and it says One last click'); shot('2_app_opened_page')
+          o=ui(r'^Open$',('Button',),6); how='by itself'
+          if not o:
+              c=ui('^Connect this PC$',('Hyperlink','Button'),6); how='after pressing Connect this PC'
+              if c: c.click_input(); o=ui(r'^Open$',('Button',),8)
+          ok(o,'browser asks to open Magic Hands ('+how+')'); shot('3_browser_asks')
+          if o: o.click_input()
+          ok(joined(45),'PC is connected'); h=box(6); say('   app says: '+(boxtext(h) if h else 'nothing')); shot('4_connected')
+          if h: press(h,1)
+          time.sleep(6); ok(running(),'app keeps running'); ok(ui('Connected|connected',('Text',),12),'page says connected'); shot('5_page_after')
+          # --- 2. browser that never had a setup page
+          say('-- 2. nothing remembered in the browser'); reset(); ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force'); time.sleep(2); noclip(); opened()
+          t=ui('connect my PC',('Text',),25); ok(t,'page tells them to type: connect my PC'); shot('6_nothing_remembered')
+          # --- 3. opened again later (also what Windows sign-in does): asks first
+          say('-- 3. opened again'); time.sleep(3); opened(); h=box(12); say('   box: '+(boxtext(h) if h else 'none')); ok(h and 'press the big Connect button' in boxtext(h),'asks first'); shot('7_opened_again')
+          if h: press(h,2)
+          time.sleep(3); ok(not running(),'Cancel: closes, nothing opens'); opened(); h=box(12)
+          if h: press(h,1)
+          time.sleep(6); ok(not box(1) and ui('connect my PC|One last click',('Text',),10),'OK: opens the page')
+          # --- 4. everybody else: the link is still copied, same as today
+          say('-- 4. normal path, unchanged'); reset(); ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force'); time.sleep(2); edge(BASE+'?code='+B); d=ui('^Download Magic Hands$',('Hyperlink','Button'),25); shot('8_normal_page')
+          if d: d.click_input()
+          time.sleep(4); clip=ps('Get-Clipboard').strip(); ok(clip.startswith('magichands:pair?code='),'page copied the link'); shot('9_store_pressed')
+          for _ in range(2): u.keybd_event(0x1B,0,0,0); u.keybd_event(0x1B,0,2,0); time.sleep(.5)
+          opened(); h=box(15); say('   box: '+(boxtext(h) if h else 'none')); ok(h and 'Connect this computer' in boxtext(h),'same Yes or No pop-up as today')
+          if h: press(h,6)
+          ok(joined(45),'PC is connected'); time.sleep(8); shot('10_normal_connected')
+          say('DONE '+str(sum(x.startswith('PASS') for x in L))+' passed, '+str(sum(x.startswith('FAIL') for x in L))+' failed')
+          PYEND
+      - name: Test
+        shell: bash
+        run: python t.py
+      - name: Save results
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "Magic Hands"; git config user.email "noreply@getmagichands.github.io"
+          git add out; git commit -m "Windows app 0.6.9 test"; for i in 1 2 3 4; do git pull --rebase && git push && break; sleep 4; done
