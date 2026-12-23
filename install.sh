@@ -75,27 +75,52 @@ elif [ "$OS" = "Darwin" ]; then
     "$p" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 8))' >/dev/null 2>&1 || return 1
     echo "$p"
   }
-  if ! PY="$(real_python)"; then
+  OWN=""; LOG="$DIR/setup.log"
+  get_python() {
     STEP="get_python"
     echo "Getting your Mac ready. This takes about a minute..."
     case "$(uname -m)" in
       arm64) CPU="aarch64"; PY_SHA="608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255" ;;
       *) CPU="x86_64"; PY_SHA="c6383b7e07bfda82bde259e716b1a66b57e794601bc883c4a60a14d5685fa995" ;;
     esac
-    curl -fL --retry 3 --progress-bar "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-$CPU-apple-darwin-install_only_stripped.tar.gz" -o "$DIR/python.tar.gz"
+    curl -fL --retry 3 --progress-bar "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-$CPU-apple-darwin-install_only_stripped.tar.gz" -o "$DIR/python.tar.gz" || return 1
     STEP="check_python"
-    [ "$(shasum -a 256 "$DIR/python.tar.gz" | cut -d' ' -f1)" = "$PY_SHA" ]
-    rm -rf "$DIR/python" "$DIR/venv"
-    tar -xzf "$DIR/python.tar.gz" -C "$DIR"
+    [ "$(shasum -a 256 "$DIR/python.tar.gz" | cut -d' ' -f1)" = "$PY_SHA" ] || return 1
+    rm -rf "$DIR/python" "$DIR/venv" || return 1
+    tar -xzf "$DIR/python.tar.gz" -C "$DIR" || return 1
     rm -f "$DIR/python.tar.gz"
-    PY="$DIR/python/bin/python3"
+    PY="$DIR/python/bin/python3"; OWN=1
     note mac_got_python
+  }
+  get_parts() {
+    STEP="venv"
+    "$PY" -m venv "$DIR/venv" >"$LOG" 2>&1 || return 1
+    STEP="parts"
+    "$DIR/venv/bin/python" -m pip $1 install --quiet --upgrade pip >/dev/null 2>&1 || true
+    "$DIR/venv/bin/python" -m pip $1 install --quiet pyautogui pillow >"$LOG" 2>&1 || return 1
+  }
+  # One word for why it stopped, so it can be fixed. The message itself never leaves this Mac.
+  why() {
+    if grep -qiE "no space left" "$LOG"; then echo disk
+    elif grep -qiE "'--user' install|virtualenv" "$LOG"; then echo config
+    elif grep -qiE "certificate|SSLError" "$LOG"; then echo ssl
+    elif grep -qiE "timed out|NewConnectionError|connection (broken|refused|aborted|reset)|name resolution|nodename nor servname|proxy" "$LOG"; then echo net
+    elif grep -qiE "clang|xcrun|xcode|failed to build|building wheel|subprocess-exited" "$LOG"; then echo build
+    elif grep -qiE "no matching distribution" "$LOG"; then echo nomatch
+    elif grep -qiE "permission denied|not permitted" "$LOG"; then echo perm
+    else echo other; fi
+  }
+  if ! PY="$(real_python)"; then get_python || { stopped; exit 1; }; fi
+  if ! get_parts ""; then
+    # The Mac's own Python or its settings got in the way: start clean with our own copy and no outside settings.
+    note "mac_retry_$(why)_py$("$PY" -c 'import sys; print("%d_%d" % sys.version_info[:2])' 2>/dev/null || true)"
+    unset PYTHONPATH PYTHONHOME PYTHONSTARTUP || true
+    export PIP_CONFIG_FILE=/dev/null
+    rm -rf "$DIR/venv"
+    if [ -z "$OWN" ]; then get_python || { stopped; exit 1; }; fi
+    get_parts --isolated || { STEP="${STEP}_$(why)"; stopped; exit 1; }
   fi
-  STEP="venv"
-  "$PY" -m venv "$DIR/venv"
-  STEP="parts"
-  "$DIR/venv/bin/python" -m pip install --quiet --upgrade pip >/dev/null 2>&1 || true
-  "$DIR/venv/bin/python" -m pip install --quiet pyautogui pillow
+  rm -f "$LOG"
   STEP="download"
   if [ -n "${MH_AGENT_SRC:-}" ]; then
     cp "$MH_AGENT_SRC" "$DIR/magic_hands_agent.py"
