@@ -1,0 +1,46 @@
+== addresses
+PASS normal network stays on the usual address
+    shot_test.go:65: shots address ok=true using=https://magic-hands.sparks-prime-jk.workers.dev/agent in 0.4s
+PASS usual address blocked: uses the second one
+    shot_test.go:65: shots address ok=true using=https://mh.kingandpauper.com/agent in 0.2s
+PASS both blocked: gives up calmly
+    shot_test.go:65: shots address ok=false using=https://magic-hands.sparks-prime-jk.workers.dev/agent in 0.0s
+== OLD app 0.6.5 with the usual address blocked, like China
+  pop-up shown and Yes pressed=True after 1.4s
+  connected=False
+    app log: online through: direct
+    app log: setup: could not reach Magic Hands: Post "https://magic-hands.sparks-prime-jk.workers.dev/agent": direct: dial tcp 127.0.0.1:443: connectex: No connection could be made because the target machine actively refused it.; network proxy: no proxy found (will keep trying)
+== NEW app 0.6.6, same block
+  pop-up shown and Yes pressed=True after 1.2s
+PASS connected=True
+  still running=True
+    app log: online through: direct
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: online through: direct
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: agent 0.6.6 (store) starting
+    app log: stay awake: pc
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: connected (walkie-talkie mode)
+ready for remote test 13:31:36 UTC
+== network goes back to normal, app restarted
+  still running=True
+    app log: online through: direct
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: online through: direct
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: agent 0.6.6 (store) starting
+    app log: stay awake: pc
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: connected (walkie-talkie mode)
+    app log: stay awake: pc+screen
+    app log: online through: direct
+    app log: agent 0.6.6 (store) starting
+    app log: stay awake: pc
+    app log: connected (walkie-talkie mode)
+== keys and pictures
+PASS key names
+PASS old picture code (250 tries, for comparison)
+    shot_test.go:45: shots OLD: 0 of 250 failed map[]
+PASS new picture code (250 tries)
+    shot_test.go:45: shots NEW: 0 of 250 failed map[]
