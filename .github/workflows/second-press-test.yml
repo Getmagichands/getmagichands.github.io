@@ -1,0 +1,70 @@
+name: second-press-test
+on:
+  push:
+    paths: ['.github/workflows/second-press-test.yml']
+permissions:
+  contents: write
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            code: 52KFHD
+          - os: windows-latest
+            code: AQ294V
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      OSN: ${{ matrix.os }}
+      CODE: ${{ matrix.code }}
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the test
+        shell: bash
+        run: |
+          mkdir -p out app
+          cat > t.js <<'JSEND'
+          const {chromium}=require('playwright-core'),fs=require('fs'),cp=require('child_process');
+          const OS=process.env.OSN,CODE=process.env.CODE,html=fs.readFileSync('gt_second.html','utf8'),U='https://magic-hands.sparks-prime-jk.workers.dev/go-test?code='+CODE;
+          const L=[];const say=t=>{console.log(t);L.push(t);fs.writeFileSync('out/second_'+OS+'.txt',L.join('\n')+'\n')};
+          const ok=(c,t)=>say((c?'PASS ':'FAIL ')+t);const z=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+           const b=await chromium.launch({channel:'msedge',headless:false});
+           const open=async(clock)=>{const c=await b.newContext({acceptDownloads:true,viewport:{width:1100,height:820}});const p=await c.newPage();p.on('pageerror',e=>say('FAIL page error: '+e.message));if(clock)await p.clock.install();
+            await p.route('**/go-test*',r=>r.request().resourceType()==='document'?r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html}):r.continue());
+            await p.goto(U);await p.waitForSelector('#sbtn',{state:'visible',timeout:30000});return p};
+           let p=await open();const vis=()=>p.isVisible('#sdl');
+           ok(!await vis(),'page opens without the extra button');await p.screenshot({path:'out/second_1_first_look_'+OS+'.png'});
+           await p.dblclick('#sbtn');await z(1200);ok(!await vis(),'a fast double-click does not show it');await p.context().close();
+           p=await open(true);await p.click('#sbtn');await p.clock.runFor(181000);await z(500);const T=(await p.textContent('#sfail')).replace(/\s+/g,' ').trim();ok(await vis()&&T.includes('Store not working?')&&T.includes('Download it directly'),'old 3-minute help still works for people who press once');await p.context().close();
+           p=await open();await p.click('#sbtn');await z(5000);ok(!await vis(),'one press: extra button stays hidden');
+           await p.click('#sbtn');await z(700);const t=(await p.textContent('#sfail')).trim();ok(await vis(),'second press: button shows');ok(t==='Store didn\u2019t open automatically? Click this.','only words shown: '+t);
+           const a=await p.locator('#sbtn').boundingBox(),d=await p.locator('#sdl').boundingBox();ok(d.y>a.y&&d.y-a.y<140,'sits right under the first button');await p.screenshot({path:'out/second_2_after_second_press_'+OS+'.png'});
+           const [dl]=await Promise.all([p.waitForEvent('download',{timeout:40000}),p.click('#sdl')]);const f=process.cwd()+'\\app\\'+dl.suggestedFilename();await dl.saveAs(f);const n=fs.statSync(f).size;ok(/^MagicHandsSetup_.+\.exe$/.test(dl.suggestedFilename())&&n>1e6,'download starts by itself ('+n+' bytes)');
+           await z(800);ok(await p.isVisible('#openbox')&&!await p.isVisible('#sbtn'),'page moves on to: open the file');await p.screenshot({path:'out/second_3_after_download_'+OS+'.png'});
+           fs.copyFileSync('MagicHands054b.exe',f);const T0=Date.now();const r=cp.spawn('pwsh',['-File','press.ps1',f],{stdio:'inherit'});
+           try{await p.waitForSelector('#ready',{state:'visible',timeout:90000});ok(true,'page says connected by itself, '+Math.round((Date.now()-T0)/1000)+'s after opening the file')}catch(e){ok(false,'page never said connected')}
+           await z(1500);await p.screenshot({path:'out/second_4_connected_'+OS+'.png'});say('waiting for a live command');await z(110000);
+           await b.close();say('DONE')})().catch(e=>{say('FAIL stopped: '+e.message.slice(0,400));process.exit(1)});
+          JSEND
+          cat > press.ps1 <<'PSEND'
+          param($exe)
+          $wsh = New-Object -ComObject WScript.Shell
+          $p = Start-Process $exe -PassThru
+          for ($n = 0; $n -lt 60; $n++) { if ($wsh.AppActivate($p.Id)) { Start-Sleep -Milliseconds 700; $wsh.SendKeys('y'); Write-Host 'pressed yes'; break }; Start-Sleep -Milliseconds 500 }
+          Start-Sleep 30
+          if (Test-Path "$env:LOCALAPPDATA\MagicHands\agent.log") { Get-Content "$env:LOCALAPPDATA\MagicHands\agent.log" | Select-Object -First 10 }
+          PSEND
+          npm i --no-save playwright-core@1 >/dev/null 2>&1; ls node_modules | head -3
+      - name: Test
+        shell: bash
+        run: node t.js
+      - name: Save results
+        if: always()
+        shell: bash
+        run: |
+          git config user.name "Magic Hands"; git config user.email "noreply@getmagichands.github.io"
+          git add out; git commit -m "Second press test"; for i in 1 2 3 4; do git pull --rebase && git push && break; sleep 4; done
