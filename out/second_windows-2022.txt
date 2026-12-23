@@ -1,0 +1,12 @@
+PASS page opens without the extra button
+PASS a fast double-click does not show it
+PASS old 3-minute help still works for people who press once
+PASS one press: extra button stays hidden
+PASS second press: button shows
+PASS only words shown: Store didn’t open automatically? Click this.
+PASS sits right under the first button
+PASS download starts by itself (6667776 bytes)
+PASS page moves on to: open the file
+PASS page says connected by itself, 3s after opening the file
+waiting for a live command
+DONE
