@@ -1,0 +1,16 @@
+== screen: {X=0,Y=0,Width=1920,Height=1080}
+== NEW Store app 0.6.8, address blocked like China
+  pop-up shown and Yes pressed=True after 1.3s
+PASS connected=True
+    app log: online through: direct
+    app log: usual address not reachable; using mh.kingandpauper.com
+    app log: online through: direct
+  still running=True
+== NEW direct-download app 0.5.4
+  pop-up shown and Yes pressed=True
+PASS connected=True
+    app log: agent 0.5.4 starting
+    app log: autostart: startup shortcut made
+    app log: stay awake: pc
+    app log: connected (walkie-talkie mode)
+  still running=True
