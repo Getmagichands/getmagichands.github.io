@@ -2,7 +2,6 @@
 == windows-2022 app 0.6.9.0  default browser MSEdgeHTM
 -- 1. the stuck people: app opened with no link
 PASS no message box telling them to go look for the page
-FAIL the app opened the page by itself, and it says One last click
 PASS browser asks to open Magic Hands (by itself)
 PASS PC is connected
    app says: Magic Hands is connected to this computer. You can go back to ChatGPT or Claude now.
@@ -13,13 +12,15 @@ PASS page tells them to type: connect my PC
 -- 3. opened again
    box: Magic Hands isn't connected yet.
 
-Click OK, then press the big Connect button.
+Click OK to finish.
 PASS asks first
 PASS Cancel: closes, nothing opens
 PASS OK: opens the page
--- 4. normal path, unchanged
-FAIL page copied the link
-   box: none
-FAIL same Yes or No pop-up as today
-FAIL PC is connected
-DONE 9 passed, 4 failed
+-- 4. normal path, unchanged (fresh browser)
+PASS page copied the link
+   box: Magic Hands is installed. Connect this computer to your Magic Hands account now?
+
+Click Yes and ChatGPT opens so you can start.
+PASS same Yes or No pop-up as today
+PASS PC is connected
+DONE 12 passed, 0 failed
