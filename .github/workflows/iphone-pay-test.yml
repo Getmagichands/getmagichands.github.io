@@ -6,75 +6,65 @@ permissions:
   contents: write
 jobs:
   test:
-    runs-on: macos-15-intel
-    timeout-minutes: 55
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Set up
         continue-on-error: true
         run: |
-          npm i -g appium@2 >/dev/null 2>&1; appium driver install xcuitest@9 2>&1 | tail -2
-          python3 -m venv v && v/bin/pip -q install Appium-Python-Client
-          nohup appium --log-level error > appium.log 2>&1 &
-          sleep 12
+          python3 -m venv v && v/bin/pip -q install playwright && v/bin/playwright install --with-deps webkit 2>&1 | tail -2
       - name: Test
         continue-on-error: true
-        timeout-minutes: 45
+        timeout-minutes: 12
         run: |
           cat > t.py <<'PYEND'
-          import json, subprocess as S, time, os
-          from appium import webdriver
-          from appium.options.ios import XCUITestOptions
-          from appium.webdriver.common.appiumby import AppiumBy
-          os.makedirs('out', exist_ok=True); L = []
+          import os, time
+          from playwright.sync_api import sync_playwright
+          os.makedirs('out', exist_ok=True); L = []; n = [0]
           def say(t): print(t, flush=True); L.append(t); open('out/iphone_result.txt', 'w').write('\n'.join(L) + '\n')
-          d = json.loads(S.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))['devices']
-          rt = sorted([k for k in d if 'iOS' in k and any('iPhone' in x['name'] for x in d[k])], key=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')])[-1]
-          dev = [x for x in d[rt] if 'iPhone' in x['name']][0]; say('phone: %s %s' % (dev['name'], rt.split('.')[-1]))
-          S.run(['xcrun', 'simctl', 'boot', dev['udid']]); S.run(['xcrun', 'simctl', 'bootstatus', dev['udid'], '-b'], timeout=600)
-          n = [0]
-          def shot(t): n[0] += 1; S.run(['xcrun', 'simctl', 'io', dev['udid'], 'screenshot', 'out/ip_%02d_%s.png' % (n[0], t)], capture_output=True); S.run(['sips', '-Z', '1100', 'out/ip_%02d_%s.png' % (n[0], t)], capture_output=True)
-          o = XCUITestOptions(); o.load_capabilities({'platformName': 'iOS', 'appium:automationName': 'XCUITest', 'browserName': 'Safari', 'appium:udid': dev['udid'], 'appium:platformVersion': rt.split('iOS-')[1].replace('-', '.'), 'appium:deviceName': dev['name'], 'appium:wdaLaunchTimeout': 900000, 'appium:simulatorStartupTimeout': 600000, 'appium:newCommandTimeout': 400, 'appium:webviewConnectTimeout': 60000})
-          w = webdriver.Remote('http://127.0.0.1:4723', options=o); say('safari started')
-          web = lambda: w.switch_to.context([c for c in w.contexts if 'WEB' in c][-1])
-          native = lambda: w.switch_to.context('NATIVE_APP')
-          def go(u): web(); w.get(u); time.sleep(7)
-          def tap(label):
-              native()
-              for i in range(6):
-                  e = [x for x in w.find_elements(AppiumBy.IOS_PREDICATE, "label == '%s' AND (type == 'XCUIElementTypeLink' OR type == 'XCUIElementTypeButton')" % label)]
-                  r = [(x, x.rect) for x in e]; h = w.get_window_size()['height']; r = [(x, q) for x, q in r if q['height'] > 5 and q['y'] > 100 and q['y'] + q['height'] < h - 110]
-                  if r:
-                      x, q = r[-1]; w.execute_script('mobile: tap', {'x': q['x'] + q['width'] / 2, 'y': q['y'] + q['height'] / 2}); return True
-                  w.execute_script('mobile: swipe', {'direction': 'up'}); time.sleep(1.5)
-              return False
-          def report(t):
-              try:
-                  cs = w.contexts; say('   %s: open pages %d' % (t, len([c for c in cs if 'WEB' in c])))
-                  for c in [c for c in cs if 'WEB' in c]:
-                      try: w.switch_to.context(c); say('     ' + w.current_url[:90] + ' | ' + (w.execute_script('return document.body?document.body.innerText:""') or '')[:170].replace('\n', ' '))
-                      except Exception as e: say('     page not readable: ' + str(e)[:110])
-              except Exception as e: say('   report failed ' + str(e)[:150])
-              native(); say('   on screen: ' + ' / '.join([x.text for x in w.find_elements(AppiumBy.IOS_PREDICATE, "type == 'XCUIElementTypeAlert' OR (type == 'XCUIElementTypeStaticText' AND (label CONTAINS[c] 'pop-up' OR label CONTAINS[c] 'PayPal' OR label CONTAINS[c] 'human'))")][:6] or ['-'])[:300])
-          def run(name, f):
-              say('== ' + name)
-              try: f()
-              except Exception as e: say('   STOPPED ' + str(e)[:300]); shot('stopped')
           SITE = 'https://getmagichands.github.io'; V = 'https://magic-hands-public-mcp.vercel.app'
-          def his_way():
-              go(SITE + '/plans'); w.execute_script("localStorage.setItem('mh_web','Kg-kt8JFsVdO-XlUK_oawBdvRSfndU0uAFOseIz0YQs')"); go(SITE + '/account'); time.sleep(8); shot('account')
-              say('   kit ready: %s' % w.execute_script('return !!(window.paypal&&window.paypal.createInstance)'))
-              ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(2); shot('paypal_2s'); time.sleep(5); shot('paypal_7s'); time.sleep(8); shot('paypal_15s'); report('after PayPal')
-          def chat_way():
-              go(V + '/billing/plans?t=RdUC753_QJycMDKGu9hSnLn99hWnNadJ-cU-a2AcG60'); time.sleep(6); shot('chatlink'); ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(8); shot('chatlink_paypal'); time.sleep(6); report('after PayPal')
-          def card():
-              go(SITE + '/account'); time.sleep(4); ok = tap('Upgrade by card'); say('   pressed: %s' % ok); time.sleep(12); shot('card'); report('after card')
-          def twelve():
-              go(SITE + '/account'); time.sleep(4); ok = tap('12 months: $169.99'); say('   pressed: %s' % ok); time.sleep(12); shot('twelve'); report('after 12 months')
-          run('his way: account page, PayPal', his_way); run('card', card); run('12 months', twelve); run('chat link, PayPal', chat_way)
+          with sync_playwright() as p:
+              b = p.webkit.launch(); say('engine: webkit ' + b.version)
+              def fresh():
+                  c = b.new_context(**p.devices['iPhone 15']); pg = c.new_page()
+                  def watch(x, tag):
+                      x.on('console', lambda m: m.type == 'error' and say('     [%s console] %s' % (tag, m.text[:200])))
+                      x.on('pageerror', lambda e: say('     [%s page error] %s' % (tag, str(e)[:200])))
+                      x.on('requestfailed', lambda r: ('magic-hands' in r.url or 'paypal' in r.url) and 'cancel' not in str(r.failure).lower() and say('     [%s failed] %s %s' % (tag, r.url[:90], r.failure)))
+                  watch(pg, 'main'); c.on('page', lambda x: (say('   new window opened'), watch(x, 'window')))
+                  return c, pg
+              def shot(x, t):
+                  n[0] += 1
+                  try: x.screenshot(path='out/wk_%02d_%s.png' % (n[0], t))
+                  except Exception as e: say('   no picture: ' + str(e)[:80])
+              def report(c, t):
+                  say('   %s: pages open %d' % (t, len(c.pages)))
+                  for x in c.pages:
+                      try: txt = x.evaluate("document.body?document.body.innerText:''")[:260].replace('\n', ' ')
+                      except Exception as e: txt = 'not readable ' + str(e)[:80]
+                      say('     %s | %s' % (x.url[:80], txt)); shot(x, t)
+                      for f in x.frames[1:]:
+                          if 'paypal' in f.url: say('       frame ' + f.url[:90])
+              def login(pg):
+                  pg.goto(SITE + '/plans'); pg.evaluate("localStorage.setItem('mh_web','P4vCs21qMeVYfKvX_9GBcWIIWY2qn2ELpkZYoqMw2O4')"); pg.goto(SITE + '/account'); pg.wait_for_timeout(7000)
+              def tap(pg, label):
+                  e = pg.get_by_text(label, exact=False).locator('visible=true').first; e.scroll_into_view_if_needed(timeout=8000); shot(pg, 'before'); e.tap(timeout=8000)
+              def run(name, f):
+                  say('== ' + name); c, pg = fresh()
+                  try: f(c, pg)
+                  except Exception as e: say('   STOPPED ' + str(e)[:300]); report(c, 'stopped')
+                  c.close()
+              def pp(c, pg):
+                  login(pg); say('   kit ready: %s' % pg.evaluate('!!(window.paypal&&window.paypal.createInstance)'))
+                  tap(pg, 'Upgrade by PayPal'); pg.wait_for_timeout(12000); report(c, 'paypal')
+              def card(c, pg): login(pg); tap(pg, 'Upgrade by card'); pg.wait_for_timeout(12000); report(c, 'card')
+              def twelve(c, pg): login(pg); tap(pg, '12 months'); pg.wait_for_timeout(12000); report(c, 'twelve')
+              def chat(c, pg): pg.goto(V + '/billing/plans?t=k3T2Nemjj-W9Tcah6N1S_9lZArmvMQ_kpJ1mgxGORDc'); pg.wait_for_timeout(6000); shot(pg, 'chat'); tap(pg, 'Upgrade by PayPal'); pg.wait_for_timeout(12000); report(c, 'chatpaypal')
+              run('account page, PayPal', pp); run('account page, card', card); run('account page, 12 months', twelve); run('chat pay link, PayPal', chat)
           say('DONE')
           PYEND
-          mkdir -p out; v/bin/python t.py 2>&1 | tee out/iphone_log.txt | tail -60; tail -30 appium.log > out/iphone_appium.txt; true
+          mkdir -p out; v/bin/python t.py 2>&1 | tee out/iphone_log.txt | tail -60; true
       - name: Save results
         if: always()
         continue-on-error: true
