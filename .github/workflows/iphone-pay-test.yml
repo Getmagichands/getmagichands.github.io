@@ -6,8 +6,8 @@ permissions:
   contents: write
 jobs:
   test:
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: macos-15-intel
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - name: Set up
@@ -19,7 +19,7 @@ jobs:
           sleep 12
       - name: Test
         continue-on-error: true
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
           cat > t.py <<'PYEND'
           import json, subprocess as S, time, os
@@ -62,11 +62,11 @@ jobs:
               except Exception as e: say('   STOPPED ' + str(e)[:300]); shot('stopped')
           SITE = 'https://getmagichands.github.io'; V = 'https://magic-hands-public-mcp.vercel.app'
           def his_way():
-              go(SITE + '/plans'); w.execute_script("localStorage.setItem('mh_web','EJkSfX-ngpEExsku78-y3KrNq_OYVq1I5EOLSnvMTn0')"); go(SITE + '/account'); time.sleep(8); shot('account')
+              go(SITE + '/plans'); w.execute_script("localStorage.setItem('mh_web','Kg-kt8JFsVdO-XlUK_oawBdvRSfndU0uAFOseIz0YQs')"); go(SITE + '/account'); time.sleep(8); shot('account')
               say('   kit ready: %s' % w.execute_script('return !!(window.paypal&&window.paypal.createInstance)'))
               ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(2); shot('paypal_2s'); time.sleep(5); shot('paypal_7s'); time.sleep(8); shot('paypal_15s'); report('after PayPal')
           def chat_way():
-              go(V + '/billing/plans?t=P_JGvUi8NNe9cxK1WdRMENblKFhoy8fHWG1skSJxXGA'); time.sleep(6); shot('chatlink'); ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(8); shot('chatlink_paypal'); time.sleep(6); report('after PayPal')
+              go(V + '/billing/plans?t=RdUC753_QJycMDKGu9hSnLn99hWnNadJ-cU-a2AcG60'); time.sleep(6); shot('chatlink'); ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(8); shot('chatlink_paypal'); time.sleep(6); report('after PayPal')
           def card():
               go(SITE + '/account'); time.sleep(4); ok = tap('Upgrade by card'); say('   pressed: %s' % ok); time.sleep(12); shot('card'); report('after card')
           def twelve():
