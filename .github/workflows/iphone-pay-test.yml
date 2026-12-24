@@ -1,0 +1,83 @@
+name: iphone-pay-test
+on:
+  push:
+    paths: ['.github/workflows/iphone-pay-test.yml']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up
+        continue-on-error: true
+        run: |
+          npm i -g appium@2 >/dev/null 2>&1; appium driver install xcuitest@9 2>&1 | tail -2
+          python3 -m venv v && v/bin/pip -q install Appium-Python-Client
+          nohup appium --log-level error > appium.log 2>&1 &
+          sleep 12
+      - name: Test
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          cat > t.py <<'PYEND'
+          import json, subprocess as S, time, os
+          from appium import webdriver
+          from appium.options.ios import XCUITestOptions
+          from appium.webdriver.common.appiumby import AppiumBy
+          os.makedirs('out', exist_ok=True); L = []
+          def say(t): print(t, flush=True); L.append(t); open('out/iphone_result.txt', 'w').write('\n'.join(L) + '\n')
+          d = json.loads(S.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))['devices']
+          rt = sorted([k for k in d if 'iOS' in k and any('iPhone' in x['name'] for x in d[k])], key=lambda k: [int(n) for n in k.split('iOS-')[1].split('-')])[-1]
+          dev = [x for x in d[rt] if 'iPhone' in x['name']][0]; say('phone: %s %s' % (dev['name'], rt.split('.')[-1]))
+          S.run(['xcrun', 'simctl', 'boot', dev['udid']]); S.run(['xcrun', 'simctl', 'bootstatus', dev['udid'], '-b'], timeout=600)
+          n = [0]
+          def shot(t): n[0] += 1; S.run(['xcrun', 'simctl', 'io', dev['udid'], 'screenshot', 'out/ip_%02d_%s.png' % (n[0], t)], capture_output=True); S.run(['sips', '-Z', '1100', 'out/ip_%02d_%s.png' % (n[0], t)], capture_output=True)
+          o = XCUITestOptions(); o.load_capabilities({'platformName': 'iOS', 'appium:automationName': 'XCUITest', 'browserName': 'Safari', 'appium:udid': dev['udid'], 'appium:platformVersion': rt.split('iOS-')[1].replace('-', '.'), 'appium:deviceName': dev['name'], 'appium:wdaLaunchTimeout': 900000, 'appium:simulatorStartupTimeout': 600000, 'appium:newCommandTimeout': 400, 'appium:webviewConnectTimeout': 60000})
+          w = webdriver.Remote('http://127.0.0.1:4723', options=o); say('safari started')
+          web = lambda: w.switch_to.context([c for c in w.contexts if 'WEB' in c][-1])
+          native = lambda: w.switch_to.context('NATIVE_APP')
+          def go(u): web(); w.get(u); time.sleep(7)
+          def tap(label):
+              native()
+              for i in range(6):
+                  e = [x for x in w.find_elements(AppiumBy.IOS_PREDICATE, "label == '%s' AND (type == 'XCUIElementTypeLink' OR type == 'XCUIElementTypeButton')" % label)]
+                  r = [(x, x.rect) for x in e]; h = w.get_window_size()['height']; r = [(x, q) for x, q in r if q['height'] > 5 and q['y'] > 100 and q['y'] + q['height'] < h - 110]
+                  if r:
+                      x, q = r[-1]; w.execute_script('mobile: tap', {'x': q['x'] + q['width'] / 2, 'y': q['y'] + q['height'] / 2}); return True
+                  w.execute_script('mobile: swipe', {'direction': 'up'}); time.sleep(1.5)
+              return False
+          def report(t):
+              try:
+                  cs = w.contexts; say('   %s: open pages %d' % (t, len([c for c in cs if 'WEB' in c])))
+                  for c in [c for c in cs if 'WEB' in c]:
+                      try: w.switch_to.context(c); say('     ' + w.current_url[:90] + ' | ' + (w.execute_script('return document.body?document.body.innerText:""') or '')[:170].replace('\n', ' '))
+                      except Exception as e: say('     page not readable: ' + str(e)[:110])
+              except Exception as e: say('   report failed ' + str(e)[:150])
+              native(); say('   on screen: ' + ' / '.join([x.text for x in w.find_elements(AppiumBy.IOS_PREDICATE, "type == 'XCUIElementTypeAlert' OR (type == 'XCUIElementTypeStaticText' AND (label CONTAINS[c] 'pop-up' OR label CONTAINS[c] 'PayPal' OR label CONTAINS[c] 'human'))")][:6] or ['-'])[:300])
+          def run(name, f):
+              say('== ' + name)
+              try: f()
+              except Exception as e: say('   STOPPED ' + str(e)[:300]); shot('stopped')
+          SITE = 'https://getmagichands.github.io'; V = 'https://magic-hands-public-mcp.vercel.app'
+          def his_way():
+              go(SITE + '/plans'); w.execute_script("localStorage.setItem('mh_web','EJkSfX-ngpEExsku78-y3KrNq_OYVq1I5EOLSnvMTn0')"); go(SITE + '/account'); time.sleep(8); shot('account')
+              say('   kit ready: %s' % w.execute_script('return !!(window.paypal&&window.paypal.createInstance)'))
+              ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(2); shot('paypal_2s'); time.sleep(5); shot('paypal_7s'); time.sleep(8); shot('paypal_15s'); report('after PayPal')
+          def chat_way():
+              go(V + '/billing/plans?t=P_JGvUi8NNe9cxK1WdRMENblKFhoy8fHWG1skSJxXGA'); time.sleep(6); shot('chatlink'); ok = tap('Upgrade by PayPal'); say('   pressed: %s' % ok); time.sleep(8); shot('chatlink_paypal'); time.sleep(6); report('after PayPal')
+          def card():
+              go(SITE + '/account'); time.sleep(4); ok = tap('Upgrade by card'); say('   pressed: %s' % ok); time.sleep(12); shot('card'); report('after card')
+          def twelve():
+              go(SITE + '/account'); time.sleep(4); ok = tap('12 months: $169.99'); say('   pressed: %s' % ok); time.sleep(12); shot('twelve'); report('after 12 months')
+          run('his way: account page, PayPal', his_way); run('card', card); run('12 months', twelve); run('chat link, PayPal', chat_way)
+          say('DONE')
+          PYEND
+          mkdir -p out; v/bin/python t.py 2>&1 | tee out/iphone_log.txt | tail -60; tail -30 appium.log > out/iphone_appium.txt; true
+      - name: Save results
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name "Magic Hands"; git config user.email "noreply@getmagichands.github.io"
+          mkdir -p out; git add out; git commit -m "iPhone pay test"; for i in 1 2 3 4; do git pull --rebase && git push && break; sleep 4; done; true
