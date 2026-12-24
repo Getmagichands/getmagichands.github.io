@@ -1,0 +1,178 @@
+engine: webkit 27.2
+== account page, PayPal
+   kit ready: True
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+   new window opened
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Blocked a frame with origin "https://www.paypal.com" from accessing a frame with origin "https://www.paypalobjects.com". Protocols, domains, and ports must match.
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+   paypal: pages open 2
+     https://getmagichands.github.io/account | Magic Hands Upgrade Magic Hands account Signed in as qa-phone-ci0d3565@magichands.invalid  Plan: Free  Screen actions left: 1000 of 1000  Coding actions left this month: 10000 of 10000 (refills 1/5/2027)  Go unlimited with Pro: $14.99 a month (founding member,
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+       frame https://www.paypal.com/web-sdk/v6.74.0/pixel?clientId=BAAGKOLwdTotv3sv4AEoxyV_BqgMECwmOK_4
+     https://www.paypal.com/pay?token=BA-8PL695656A1651040&version=6.74.0&commit=true | Let's check out with Magic Hands  Email or mobile number  Forgot email? Next  or  Pay with Debit or Credit Card Cancel and return to Magic Hands English Français Español 中文 Contact Us Privacy Legal Policy Updates
+       frame https://www.paypalobjects.com/web/res/4fb/63c8a7a503762a46e777ea28ad88b/hcaptcha/hcaptchap
+       frame https://newassets.hcaptcha.com/captcha/v1/e1bb21152518b434fb80779c3a38262d90abcbeb/static/
+       frame https://newassets.hcaptcha.com/captcha/v1/e1bb21152518b434fb80779c3a38262d90abcbeb/static/
+== account page, card
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Failed to preconnect to https://api.stripe.com/. Error: Unacceptable TLS certificate
+     [main console] Failed to load resource: Unacceptable TLS certificate
+     [main page error] FetchError: Error fetching https://api.stripe.com/v1/payment_pages/check_active_subscriptions
+     [main console] Failed to load resource: Unacceptable TLS certificate
+     [main page error] Error: Could not retrieve elements store
+     [main console] Failed to load resource: Unacceptable TLS certificate
+     [main page error] Error: Could not retrieve elements store
+     [main console] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+     [main console] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+   card: pages open 1
+     https://buy.stripe.com/aFa9ASbu5bI1fJedyr7AI02?client_reference_id=8ff88358-523b | Magic Hands Subscribe to Magic Hands Pro $14.99 per month Founding member price, locked in for as long as you stay subscribed. Unlimited control of your computers and Android phone from ChatGPT or Claude. Cancel anytime.  OR  Email  Payment method  Card Accept
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] [Report Only] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+== account page, 12 months
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Failed to preconnect to https://api.stripe.com/. Error: Unacceptable TLS certificate
+     [main console] Failed to load resource: Unacceptable TLS certificate
+     [main page error] FetchError: Error fetching https://api.stripe.com/v1/payment_pages/check_active_subscriptions
+     [main console] Failed to load resource: Unacceptable TLS certificate
+     [main page error] Error: Could not retrieve elements store
+     [main console] Failed to load resource: Unacceptable TLS certificate
+     [main page error] Error: Could not retrieve elements store
+     [main console] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+     [main console] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+   twelve: pages open 1
+     https://buy.stripe.com/fZu4gy2XzdQ940w9ib7AI07?client_reference_id=8ff88358-523b | Magic Hands Magic Hands Pro $169.99 Founding member price, locked in for as long as you stay subscribed. Unlimited control of your computers and Android phone from ChatGPT or Claude. Cancel anytime.  OR  Email  Payment method  Card Accepted card types: Visa, M
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] [Report Only] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+== chat pay link, PayPal
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+   new window opened
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Unable to post message to https://paypal.com. Recipient has origin https://www.paypal.com.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Blocked a frame with origin "https://www.paypal.com" from accessing a frame with origin "https://www.paypalobjects.com". Protocols, domains, and ports must match.
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Ignoring duplicate Content-Security-Policy directive 'report-uri'.
+
+     [window console] Failed to load resource: the server responded with a status of 401 (Unauthorized)
+   chatpaypal: pages open 2
+     https://magic-hands-public-mcp.vercel.app/billing/plans?t=k3T2Nemjj-W9Tcah6N1S_9 | Magic Hands Upgrade Founding member price Go unlimited with Pro.  Out of free actions? Upgrade in under a minute and keep going right where you left off. Your price stays at $14.99 for as long as you stay subscribed.  Upgrade by card Upgrade by PayPal  Secure 
+     [main console] Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' does not appear in the style-src directive of the Content Security Policy.
+       frame https://www.paypal.com/web-sdk/v6.74.0/pixel?clientId=BAAGKOLwdTotv3sv4AEoxyV_BqgMECwmOK_4
+     https://www.paypal.com/pay?token=BA-76Y46908LW872972Y&version=6.74.0&commit=true | Let's check out with Magic Hands  Email or mobile number  Forgot email? Next  or  Pay with Debit or Credit Card Cancel and return to Magic Hands English Français Español 中文 Contact Us Privacy Legal Policy Updates
+       frame https://www.paypalobjects.com/web/res/4fb/63c8a7a503762a46e777ea28ad88b/hcaptcha/hcaptchap
+       frame https://newassets.hcaptcha.com/captcha/v1/e1bb21152518b434fb80779c3a38262d90abcbeb/static/
+       frame https://newassets.hcaptcha.com/captcha/v1/e1bb21152518b434fb80779c3a38262d90abcbeb/static/
+DONE
