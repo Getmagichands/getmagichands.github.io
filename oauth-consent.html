@@ -105,7 +105,7 @@ else{
   const {data:{user}}=await sb.auth.getUser();
   if(user){await review()}
   else{
-    login.hidden=false;T("consent_login_shown");setStatus("Step 1 of 2: create your account."+(IOS?" Works with computers and Android phones, not iPhones.":""));
+    login.hidden=false;T("consent_login_shown");setStatus("Free to start. No card needed."+(IOS?" Works with computers and Android phones, not iPhones.":""));
     let busy=false;
     const box=on=>{$("#agebox").style.cssText=AGE+(on?";outline:3px solid #f5c542;background:rgba(245,197,66,.12)":"")};
     const AGE="display:flex;gap:10px;align-items:flex-start;font-weight:500;border-radius:12px;padding:10px;margin:0 0 12px";
