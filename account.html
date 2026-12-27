@@ -72,7 +72,7 @@ else{
  if(qs.get("billing")==="success") s.textContent+=" · Thanks! Pro is activating.";
  const call=(path)=>post("/billing"+path,null,true);
  document.querySelector("#plan").hidden=false;
- document.querySelector("#planName").textContent=m.unlimited?(m.plan==="pro"?"Pro (unlimited)":m.plan+" (unlimited)"):"Free";
+ document.querySelector("#planName").textContent=m.unlimited?(m.plan==="pro"?"Pro (unlimited)":m.plan+" (unlimited)"):m.plan==="phone"?"Phone Unlimited":"Free";
  if(m.unlimited) document.querySelector("#creditsLine").hidden=true; else document.querySelector("#credits").textContent=m.credits_remaining+" of "+m.credits_total;
  if(!m.unlimited && m.coding_total!=null){document.querySelector("#codingLine").hidden=false;document.querySelector("#coding").textContent=m.coding_remaining+" of "+m.coding_total+(m.coding_resets_at?" (refills "+new Date(m.coding_resets_at).toLocaleDateString()+")":"");}
  const up=document.querySelector("#upgrade"),mg=document.querySelector("#manage"),note=document.querySelector("#billingNote");
