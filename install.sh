@@ -124,7 +124,11 @@ elif [ "$OS" = "Darwin" ]; then
   STEP="download"
   if [ -n "${MH_AGENT_SRC:-}" ]; then
     cp "$MH_AGENT_SRC" "$DIR/magic_hands_agent.py"
+  # Mac version with a second address, for networks that block the first one. If it can't be downloaded or read here, use the usual file.
+  elif curl -fsSL "$BASE/magic_hands_agent_mac.py" -o "$DIR/agent_mac.new" && "$DIR/venv/bin/python" -c 'import ast, sys; ast.parse(open(sys.argv[1], encoding="utf-8").read())' "$DIR/agent_mac.new" >/dev/null 2>&1; then
+    mv -f "$DIR/agent_mac.new" "$DIR/magic_hands_agent.py"
   else
+    rm -f "$DIR/agent_mac.new"
     { curl -fsSL "$AGENT_URL" -o "$DIR/magic_hands_agent.py" || curl -fsSL "$BASE/magic_hands_agent.py" -o "$DIR/magic_hands_agent.py"; }
   fi
   STEP="connect"
